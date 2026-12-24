@@ -7,8 +7,10 @@ const Ball = require("../models/Ball");
 const {
   updateScore,
   calculateBallScore,
+  isInningsComplete,
 } = require("./scoringEngine");
 const { broadcastBall } = require("../websocket/wsManager");
+const { updatePlayerPositions } = require("./playerService");
 
 async function addBall(matchId, ballData) {
   const session = await mongoose.startSession();
@@ -39,6 +41,37 @@ async function addBall(matchId, ballData) {
 
       const nextScore = updateScore(match.score, ballData);
 
+      const inningsCompleted = isInningsComplete(
+        nextScore,
+        20,
+        match.currentInnings === 2 ? match.target : null
+      );
+      const currentPlayers = match.currentPlayers ?? {
+        striker: "Rohit Sharma",
+        nonStriker: "Shubman Gill",
+        bowler: "Mitchell Starc",
+        battingOrder: [
+          "Rohit Sharma",
+          "Shubman Gill",
+          "Virat Kohli",
+          "Shreyas Iyer",
+          "KL Rahul",
+          "Hardik Pandya",
+          "Ravindra Jadeja",
+          "Axar Patel",
+          "Kuldeep Yadav",
+          "Jasprit Bumrah",
+          "Mohammed Siraj",
+        ],
+        nextBatterIndex: 2,
+      };
+
+      const nextPlayers = updatePlayerPositions(
+        currentPlayers,
+        ballData,
+        result.isLegalDelivery,
+        nextScore.legalBalls
+      );
       // 3. Create the ball record.
       const [ball] = await Ball.create(
         [
@@ -65,6 +98,58 @@ async function addBall(matchId, ballData) {
         legalBalls: nextScore.legalBalls,
         runRate: nextScore.runRate,
       };
+      match.currentPlayers = nextPlayers;
+      if (inningsCompleted) {
+        // Save the completed innings.
+        match.inningsScores.push({
+          innings: match.currentInnings,
+          battingTeam:
+            match.currentInnings === 1
+              ? match.teams.home.name
+              : match.teams.away.name,
+          runs: nextScore.runs,
+          wickets: nextScore.wickets,
+          legalBalls: nextScore.legalBalls,
+          runRate: nextScore.runRate,
+        });
+
+        if (match.currentInnings === 1) {
+          // Start the second innings.
+          match.currentInnings = 2;
+          match.target = nextScore.runs + 1;
+
+          match.score = {
+            runs: 0,
+            wickets: 0,
+            legalBalls: 0,
+            runRate: 0,
+          };
+
+          // Australia's batting lineup.
+          match.currentPlayers = {
+            striker: "David Warner",
+            nonStriker: "Travis Head",
+            bowler: "Jasprit Bumrah",
+            battingOrder: [
+              "David Warner",
+              "Travis Head",
+              "Mitchell Marsh",
+              "Steve Smith",
+              "Marnus Labuschagne",
+              "Glenn Maxwell",
+              "Josh Inglis",
+              "Pat Cummins",
+              "Mitchell Starc",
+              "Adam Zampa",
+              "Josh Hazlewood",
+            ],
+            nextBatterIndex: 2,
+          };
+        } else {
+          // Both innings are complete.
+          match.status = "completed";
+        }
+      }
 
       await match.save({ session });
 

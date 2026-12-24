@@ -30,7 +30,13 @@ function calculateOvers(legalBalls) {
 
   return `${completedOvers}.${remainingBalls}`;
 }
-
+function isInningsComplete(score, maxOvers = 20, target = null) {
+  return (
+    score.wickets >= 10 ||
+    score.legalBalls >= maxOvers * 6 ||
+    (target !== null && score.runs >= target)
+  );
+}
 function updateScore(currentScore, ball) {
   const result = calculateBallScore(ball);
 
@@ -54,4 +60,5 @@ module.exports = {
   calculateRunRate,
   calculateOvers,
   updateScore,
+  isInningsComplete,
 };

@@ -12,7 +12,7 @@ const PORT = process.env.PORT || 5000;
 
 const server = http.createServer(app);
 
-const wss = initializeWebSocket(server);
+initializeWebSocket(server);
 
 async function startServer() {
   try {

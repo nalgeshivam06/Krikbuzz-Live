@@ -51,11 +51,77 @@ const matchSchema = new mongoose.Schema(
       legalBalls: { type: Number, default: 0, min: 0 },
       runRate: { type: Number, default: 0, min: 0 },
     },
+    inningsScores: {
+      type: [
+        {
+          innings: {
+            type: Number,
+            required: true,
+          },
+          battingTeam: {
+            type: String,
+            required: true,
+          },
+          runs: {
+            type: Number,
+            default: 0,
+          },
+          wickets: {
+            type: Number,
+            default: 0,
+          },
+          legalBalls: {
+            type: Number,
+            default: 0,
+          },
+          runRate: {
+            type: Number,
+            default: 0,
+          },
+        },
+      ],
+      default: [],
+    },
 
     target: {
       type: Number,
       default: null,
     },
+    currentPlayers: {
+      striker: {
+        type: String,
+        default: "Rohit Sharma",
+      },
+      nonStriker: {
+        type: String,
+        default: "Shubman Gill",
+      },
+      bowler: {
+        type: String,
+        default: "Mitchell Starc",
+      },
+      battingOrder: {
+        type: [String],
+        default: [
+          "Rohit Sharma",
+          "Shubman Gill",
+          "Virat Kohli",
+          "Shreyas Iyer",
+          "KL Rahul",
+          "Hardik Pandya",
+          "Ravindra Jadeja",
+          "Axar Patel",
+          "Kuldeep Yadav",
+          "Jasprit Bumrah",
+          "Mohammed Siraj",
+        ],
+      },
+      nextBatterIndex: {
+        type: Number,
+        default: 2,
+      },
+    },
+    
 
     currentSeq: {
       type: Number,

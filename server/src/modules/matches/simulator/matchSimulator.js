@@ -1,3 +1,4 @@
+
 const Match = require("../models/Match");
 const { addBall } = require("../services/ballService");
 
@@ -6,44 +7,6 @@ let isGenerating = false;
 
 const DEMO_MATCH_ID = "demo";
 const BALL_INTERVAL = 3000;
-
-// async function generateNextBall() {
-//   if (isGenerating) return;
-
-//   isGenerating = true;
-
-//   try {
-//     // Temporary delivery generator.
-//     const ballData = {
-//       innings: 1,
-//       over: 0,
-//       ballInOver: 1,
-//       batter: "Rohit Sharma",
-//       bowler: "Mitchell Starc",
-//       runs: {
-//         batter: 1,
-//       },
-//       extras: {
-//         type: "none",
-//         runs: 0,
-//       },
-//       wicket: {
-//         isWicket: false,
-//       },
-//       commentary: "Rohit rotates the strike!",
-//     };
-
-//     const ball = await addBall(DEMO_MATCH_ID, ballData);
-
-//     console.log(
-//       `SIMULATOR: Ball ${ball.seq} generated successfully`
-//     );
-//   } catch (error) {
-//     console.error("SIMULATOR ERROR:", error.message);
-//   } finally {
-//     isGenerating = false;
-//   }
-// }
 
 async function generateNextBall() {
   if (isGenerating) return;
@@ -56,6 +19,7 @@ async function generateNextBall() {
     });
 
     if (!match || match.status !== "live") {
+      stopSimulator();
       return;
     }
 
@@ -63,36 +27,50 @@ async function generateNextBall() {
 
     const outcomes = [0, 1, 1, 2, 2, 3, 4, 4, 6];
 
-    const runs = outcomes[
-      Math.floor(Math.random() * outcomes.length)
-    ];
+    const runs =
+      outcomes[Math.floor(Math.random() * outcomes.length)];
 
     const ballData = {
       innings: match.currentInnings,
       over: Math.floor(legalBalls / 6),
       ballInOver: (legalBalls % 6) + 1,
-      batter: "Rohit Sharma",
-      bowler: "Mitchell Starc",
+
+      batter: match.currentPlayers?.striker ?? "Rohit Sharma",
+      bowler: match.currentPlayers?.bowler ?? "Mitchell Starc",
+
       runs: {
         batter: runs,
       },
+
       extras: {
         type: "none",
         runs: 0,
       },
+
       wicket: {
         isWicket: false,
       },
-      commentary: runs === 0
-        ? "Dot ball! Good bowling."
-        : `${runs} run${runs > 1 ? "s" : ""} scored!`,
+
+      commentary:
+        runs === 0
+          ? "Dot ball! Good bowling."
+          : `${runs} run${runs > 1 ? "s" : ""} scored!`,
     };
 
     const ball = await addBall(DEMO_MATCH_ID, ballData);
 
     console.log(
-      `SIMULATOR: Ball ${ball.seq} generated successfully`
+      `SIMULATOR: Innings ${ball.innings}, Ball ${ball.seq} generated`
     );
+
+    // Check whether the match completed after this delivery.
+    const updatedMatch = await Match.findOne({
+      matchId: DEMO_MATCH_ID,
+    });
+
+    if (!updatedMatch || updatedMatch.status !== "live") {
+      stopSimulator();
+    }
   } catch (error) {
     console.error("SIMULATOR ERROR:", error.message);
   } finally {
@@ -108,7 +86,10 @@ function startSimulator() {
 
   console.log("Demo match simulator started");
 
-  simulatorTimer = setInterval(generateNextBall, BALL_INTERVAL);
+  simulatorTimer = setInterval(
+    generateNextBall,
+    BALL_INTERVAL
+  );
 }
 
 function stopSimulator() {
