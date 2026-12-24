@@ -1,6 +1,7 @@
 
 const express = require("express");
 const cors = require("cors");
+const matchRoutes = require("./modules/matches/matchRoutes");
 
 const app = express();
 
@@ -16,4 +17,5 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.use("/api/matches", matchRoutes);
 module.exports = app;
