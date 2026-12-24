@@ -2,6 +2,7 @@
 require("dotenv").config();
 const { createDemoMatch } = require("./modules/matches/services/matchService");
 const initializeWebSocket = require("./modules/matches/websocket/wsServer");
+const { startSimulator } = require("./modules/matches/simulator/matchSimulator");
 
 const http = require("http");
 const app = require("./app");
@@ -18,6 +19,8 @@ async function startServer() {
     await connectDB();
 
     await createDemoMatch();
+    
+    startSimulator();
 
     server.listen(PORT, () => {
       console.log(`Krikbuzz Live server running on port ${PORT}`);
