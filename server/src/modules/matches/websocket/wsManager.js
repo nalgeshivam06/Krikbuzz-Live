@@ -46,8 +46,10 @@ function sendBall(socket, ball) {
   }
 }
 
-function completeReplay(subscription, historicalBalls) {
-  let lastSeq = 0;
+// function completeReplay(subscription, historicalBalls) {
+//   let lastSeq = 0;
+function completeReplay(subscription, historicalBalls, since) {
+  let lastSeq = since;
 
   for (const ball of historicalBalls) {
     sendBall(subscription.socket, ball);

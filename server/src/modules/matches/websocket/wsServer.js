@@ -49,8 +49,11 @@ function initializeWebSocket(server) {
         removeClient(matchId, subscription);
         return;
       }
+      completeReplay(subscription, historicalBalls, since);
 
-      completeReplay(subscription, historicalBalls);
+
+    //   completeReplay(subscription, historicalBalls);
+        
     } catch (error) {
       console.error("WebSocket connection error:", error.message);
 
