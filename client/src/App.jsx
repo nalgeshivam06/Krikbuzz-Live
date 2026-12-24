@@ -21,6 +21,10 @@ const stats = [
 function App() {
   const [activeTab, setActiveTab] = useState('Overview')
   const [apiStatus, setApiStatus] = useState('Checking')
+  const [match, setMatch] = useState(null)
+  const [recentBalls, setRecentBalls] = useState([]);
+
+  //console.log('APP COMPONENT RENDERED')
 
   useEffect(() => {
     fetch('/api/health')
@@ -30,7 +34,104 @@ function App() {
       })
       .then(() => setApiStatus('Connected'))
       .catch(() => setApiStatus('Disconnected'))
-  }, [])
+  }, [])    
+    useEffect(() => {
+    let ws;
+    let cancelled = false;
+
+    async function connectLiveMatch() {
+      try {
+        const response = await fetch('/api/matches/demo');
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch match');
+        }
+
+        const data = await response.json();
+
+        if (cancelled) return;
+
+        const initialMatch = data.match;
+        setMatch(initialMatch);
+
+        // Start from the latest saved ball.
+        let lastSeq = initialMatch.currentSeq;
+
+        ws = new WebSocket(
+          `ws://${window.location.hostname}:5000/ws?matchId=demo&since=${lastSeq}`
+        );
+
+        ws.onopen = () => {
+          console.log('WEBSOCKET CONNECTED');
+        };
+
+        ws.onmessage = (event) => {
+          const message = JSON.parse(event.data);
+
+          if (message.type !== 'ball') return;
+
+          const ball = message.data;
+
+          // Ignore duplicate or old events.
+          if (ball.seq <= lastSeq) return;
+
+          lastSeq = ball.seq;
+          
+          setRecentBalls((previousBalls) =>
+            [ball, ...previousBalls].slice(0, 10)
+          );
+
+          setMatch((previousMatch) => {
+            if (!previousMatch) return previousMatch;
+
+            const runs = previousMatch.score.runs + ball.runs.total;
+
+            const wickets =
+              previousMatch.score.wickets +
+              (ball.wicket?.isWicket ? 1 : 0);
+
+            const legalBalls =
+              previousMatch.score.legalBalls +
+              (ball.isLegalDelivery ? 1 : 0);
+
+            return {
+              ...previousMatch,
+              currentSeq: ball.seq,
+              score: {
+                runs,
+                wickets,
+                legalBalls,
+                runRate:
+                  legalBalls === 0
+                    ? 0
+                    : Number(((runs / legalBalls) * 6).toFixed(2)),
+              },
+            };
+          });
+
+          console.log('LIVE SCORE UPDATED:', ball.seq);
+        };
+
+        ws.onerror = (error) => {
+          console.error('WEBSOCKET ERROR:', error);
+        };
+
+        ws.onclose = () => {
+          console.log('WEBSOCKET DISCONNECTED');
+        };
+      } catch (error) {
+        console.error('Live match error:', error);
+      }
+    }
+
+    connectLiveMatch();
+
+    return () => {
+      cancelled = true;
+      ws?.close();
+    };
+  }, []);
+  
 
   return (
     <div className="app">
@@ -90,10 +191,21 @@ function App() {
                 <h2>India</h2>
                 <p>IND</p>
               </div>
-              <div className="team-score">
-                <strong>186<span>/4</span></strong>
-                <small>20.0 Overs</small>
-              </div>
+            <div className="team-score">
+                <strong>
+                  {match ? (
+                    <>
+                      {match.score.runs}
+                      <span>/{match.score.wickets}</span>
+                    </>
+                  ) : 'Loading...'}
+                </strong>
+                <small>
+                  {match
+                    ? `${Math.floor(match.score.legalBalls / 6)}.${match.score.legalBalls % 6} Overs`
+                    : ''}
+                </small>
+            </div>
             </div>
 
             <div className="versus">VS</div>
@@ -138,7 +250,7 @@ function App() {
                 <span className="over-label">OVER 16 · BALL 3</span>
               </div>
 
-              <div className="current-over">
+              {/* <div className="current-over">
                 <span className="over-title">RECENT DELIVERIES</span>
                 <div className="ball-list">
                   {recentBalls.map((ball) => (
@@ -146,6 +258,51 @@ function App() {
                       {ball.result}
                     </div>
                   ))}
+                </div>
+              </div> */}
+              <div className="current-over">
+                <span className="over-title">RECENT DELIVERIES</span>
+
+                <div className="ball-list">
+                  {recentBalls.length > 0 ? (
+                    recentBalls.map((ball) => {
+                      const result =
+                        ball.wicket?.isWicket
+                          ? 'W'
+                          : ball.extras?.type === 'wide'
+                            ? 'WD'
+                            : ball.extras?.type === 'noBall'
+                              ? 'NB'
+                              : ball.runs.batter > 0
+                                ? ball.runs.batter
+                                : ball.extras?.runs > 0
+                                  ? ball.extras.runs
+                                  : '0';
+
+                      return (
+                        // <div className="ball" key={ball.seq}>
+                        //   {result}
+                        // </div>
+                        <div
+                          className={`ball ${
+                            ball.wicket?.isWicket
+                              ? 'wicket'
+                              : ['wide', 'noBall'].includes(ball.extras?.type)
+                                ? 'extra'
+                                : [4, 6].includes(ball.runs.batter)
+                                  ? 'boundary'
+                                  : 'normal'
+                          }`}
+                          key={ball.seq}
+                        >
+                          {result}
+                        </div>
+                        
+                      );
+                    })
+                  ) : (
+                    <span>Waiting for deliveries...</span>
+                  )}
                 </div>
               </div>
 

@@ -419,7 +419,29 @@
   font-size: 12px;
   font-weight: 700;
 }
+.ball.normal {
+  background: #1d3047;
+  color: white;
+}
 
+.ball.boundary {
+  background: #d1fae5;
+  color: #047857;
+  font-weight: 700;
+}
+
+.ball.wicket {
+  background: #fee2e2;
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.ball.extra {
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 700;
+}
+/* 
 .ball.four {
   background: #174d75;
 }
@@ -435,7 +457,7 @@
 .ball.dot {
   background: #273449;
   color: #aebdd0;
-}
+} */
 
 .delivery-detail {
   display: flex;
