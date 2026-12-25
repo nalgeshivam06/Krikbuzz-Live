@@ -236,21 +236,43 @@ async function addBall(matchId, ballData) {
   }
 }
 
-async function getBalls(matchId, since = 0) {
+async function getBalls(matchId, options = {}) {
   const match = await Match.findOne({ matchId });
 
   if (!match) {
     throw new Error("Match not found");
   }
 
-  return Ball.find({
-    matchId,
-    seq: { $gt: since },
-  })
-    .sort({ seq: 1 })
-    .lean();
-}
+  const { since, before, limit = 20 } = options;
 
+  const query = { matchId };
+
+  if (since !== undefined) {
+    query.seq = { $gt: since };
+  } else if (before !== undefined) {
+    query.seq = { $lt: before };
+  }
+
+  const balls = await Ball.find(query)
+    .sort({ seq: since !== undefined ? 1 : -1 })
+    .limit(limit + 1)
+    .lean();
+
+  const hasMore = balls.length > limit;
+
+  if (hasMore) {
+    balls.pop();
+  }
+
+  if (before !== undefined || (since === undefined && before === undefined)) {
+    balls.reverse();
+  }
+
+  return {
+    balls,
+    hasMore,
+  };
+}
 module.exports = {
   addBall,
   getBalls,

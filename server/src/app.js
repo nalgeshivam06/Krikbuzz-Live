@@ -2,6 +2,7 @@
 const express = require("express");
 const cors = require("cors");
 const matchRoutes = require("./modules/matches/matchRoutes");
+const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
 
@@ -18,4 +19,8 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/matches", matchRoutes);
+
+// Centralized error handler — must be registered last
+app.use(errorHandler);
+
 module.exports = app;
