@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const Match = require("../models/Match");
 const Ball = require("../models/Ball");
+const { getMatchRules } = require("../config/matchRules");
 
 const {
   updateScore,
@@ -19,6 +20,11 @@ const {
   updateBowlingFigures,
 } = require("./playerService");
 
+const {
+  getBattingTeamKey,
+  createInningsPlayers,
+} = require("./inningsService");
+
 async function addBall(matchId, ballData) {
   const session = await mongoose.startSession();
 
@@ -26,7 +32,7 @@ async function addBall(matchId, ballData) {
 
   try {
     await session.withTransaction(async () => {
-      // 1. Find the match inside the transaction.
+      // 1. Find and validate the match.
       const match = await Match.findOne({ matchId }).session(session);
 
       if (!match) {
@@ -41,6 +47,8 @@ async function addBall(matchId, ballData) {
         throw new Error("Invalid innings");
       }
 
+      const matchRules = getMatchRules(match.format);
+
       // 2. Calculate delivery details.
       const result = calculateBallScore(ballData);
       const normalizedExtras = normalizeExtras(ballData.extras);
@@ -51,34 +59,22 @@ async function addBall(matchId, ballData) {
       };
 
       const nextSeq = match.currentSeq + 1;
-
       const nextScore = updateScore(match.score, normalizedBallData);
+
+      const isFinalInnings =
+        match.currentInnings === matchRules.maxInnings;
 
       const inningsCompleted = isInningsComplete(
         nextScore,
-        20,
-        match.currentInnings === 2 ? match.target : null
+        matchRules.maxOvers,
+        isFinalInnings ? match.target : null
       );
 
-      const currentPlayers = match.currentPlayers ?? {
-        striker: "Rohit Sharma",
-        nonStriker: "Shubman Gill",
-        bowler: "Mitchell Starc",
-        battingOrder: [
-          "Rohit Sharma",
-          "Shubman Gill",
-          "Virat Kohli",
-          "Shreyas Iyer",
-          "KL Rahul",
-          "Hardik Pandya",
-          "Ravindra Jadeja",
-          "Axar Patel",
-          "Kuldeep Yadav",
-          "Jasprit Bumrah",
-          "Mohammed Siraj",
-        ],
-        nextBatterIndex: 2,
-      };
+      const currentPlayers = match.currentPlayers;
+
+      if (!currentPlayers) {
+        throw new Error("Current player information is missing");
+      }
 
       // 3. Validate wicket information.
       if (ballData.wicket?.isWicket) {
@@ -101,7 +97,6 @@ async function addBall(matchId, ballData) {
           throw new Error("Wicket dismissal type is required");
         }
 
-        // Ensure another batter is available unless this is the 10th wicket.
         const nextBatterIndex = currentPlayers.nextBatterIndex ?? 2;
 
         if (
@@ -112,7 +107,7 @@ async function addBall(matchId, ballData) {
         }
       }
 
-      // 4. Update batter positions and bowling figures.
+      // 4. Update player positions and bowling figures.
       let nextPlayers = updatePlayerPositions(
         currentPlayers,
         normalizedBallData,
@@ -133,7 +128,7 @@ async function addBall(matchId, ballData) {
         nextScore.legalBalls > 0 &&
         nextScore.legalBalls % 6 === 0
       ) {
-        nextPlayers = rotateBowler(nextPlayers);
+        nextPlayers = rotateBowler(nextPlayers, match.format);
       }
 
       // 5. Create the ball record.
@@ -168,25 +163,50 @@ async function addBall(matchId, ballData) {
 
       match.currentPlayers = nextPlayers;
 
-      // 7. Handle innings completion.
+      // 7. Handle innings completion and transitions.
       if (inningsCompleted) {
+        const battingTeamKey = getBattingTeamKey(match.currentInnings);
+
+        const battingTeamName =
+          battingTeamKey === "home"
+            ? match.teams.home.name
+            : match.teams.away.name;
+
         match.inningsScores.push({
           innings: match.currentInnings,
-          battingTeam:
-            match.currentInnings === 1
-              ? match.teams.home.name
-              : match.teams.away.name,
+          battingTeam: battingTeamName,
           runs: nextScore.runs,
           wickets: nextScore.wickets,
           legalBalls: nextScore.legalBalls,
           runRate: nextScore.runRate,
         });
 
-        if (match.currentInnings === 1) {
-          // Start the second innings.
-          match.currentInnings = 2;
-          match.target = nextScore.runs + 1;
+        if (match.currentInnings >= matchRules.maxInnings) {
+          // All innings are complete.
+          match.status = "completed";
+        } else {
+          const nextInnings = match.currentInnings + 1;
 
+          match.currentInnings = nextInnings;
+
+          // Set the target when the final innings begins.
+          if (nextInnings === matchRules.maxInnings) {
+            if (match.format === "TEST") {
+              const homeRuns = match.inningsScores
+                .filter((item) => item.innings % 2 === 1)
+                .reduce((total, item) => total + item.runs, 0);
+
+              const awayRuns = match.inningsScores
+                .filter((item) => item.innings % 2 === 0)
+                .reduce((total, item) => total + item.runs, 0);
+
+              match.target = Math.max(1, homeRuns - awayRuns + 1);
+            } else {
+              match.target = nextScore.runs + 1;
+            }
+          }
+
+          // Reset the scoreboard for the new innings.
           match.score = {
             runs: 0,
             wickets: 0,
@@ -194,44 +214,11 @@ async function addBall(matchId, ballData) {
             runRate: 0,
           };
 
-          // Australia's batting lineup.
-          match.currentPlayers = {
-            striker: "David Warner",
-            nonStriker: "Travis Head",
-            bowler: "Jasprit Bumrah",
-
-            battingOrder: [
-              "David Warner",
-              "Travis Head",
-              "Mitchell Marsh",
-              "Steve Smith",
-              "Marnus Labuschagne",
-              "Glenn Maxwell",
-              "Josh Inglis",
-              "Pat Cummins",
-              "Mitchell Starc",
-              "Adam Zampa",
-              "Josh Hazlewood",
-            ],
-
-            nextBatterIndex: 2,
-
-            // India's bowling lineup.
-            bowlingOrder: [
-              "Jasprit Bumrah",
-              "Mohammed Siraj",
-              "Ravindra Jadeja",
-              "Axar Patel",
-              "Kuldeep Yadav",
-              "Hardik Pandya",
-            ],
-
-            bowlingFigures: [],
-            nextBowlerIndex: 1,
-          };
-        } else {
-          // Both innings are complete.
-          match.status = "completed";
+          // Initialize players from the saved team lineups.
+          match.currentPlayers = createInningsPlayers(
+            match.lineups,
+            nextInnings
+          );
         }
       }
 

@@ -68,12 +68,15 @@ function updatePlayerPositions(
   };
 }
 
-function rotateBowler(currentPlayers) {
+function rotateBowler(currentPlayers, format = "T20") {
   const bowlingOrder = currentPlayers.bowlingOrder ?? [];
   const bowlingFigures = currentPlayers.bowlingFigures ?? [];
 
   const previousBowler = currentPlayers.bowler;
   const nextBowlerIndex = currentPlayers.nextBowlerIndex ?? 0;
+
+  const { getMatchRules } = require("../config/matchRules");
+  const rules = getMatchRules(format);
 
   if (bowlingOrder.length < 2) {
     throw new Error("At least two bowlers are required");
@@ -89,11 +92,11 @@ function rotateBowler(currentPlayers) {
 
     const legalBallsBowled = figure?.legalBalls ?? 0;
 
-    // T20 limit: four overs per bowler.
-    if (
-      candidate !== previousBowler &&
-      legalBallsBowled < 24
-    ) {
+    const hasQuota =
+      rules.maxOversPerBowler === null ||
+      legalBallsBowled < rules.maxOversPerBowler * 6;
+
+    if (candidate !== previousBowler && hasQuota) {
       return {
         ...currentPlayers,
         bowler: candidate,

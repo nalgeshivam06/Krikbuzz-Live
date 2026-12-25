@@ -88,6 +88,29 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+    lineups: {
+      home: {
+        battingOrder: {
+          type: [String],
+          default: [],
+        },
+        bowlingOrder: {
+          type: [String],
+          default: [],
+        },
+      },
+
+      away: {
+        battingOrder: {
+          type: [String],
+          default: [],
+        },
+        bowlingOrder: {
+          type: [String],
+          default: [],
+        },
+      },
+    },
 
     currentPlayers: {
       striker: {

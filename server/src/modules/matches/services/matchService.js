@@ -1,9 +1,68 @@
 
 const Match = require("../models/Match");
 
+const DEMO_LINEUPS = {
+  home: {
+    battingOrder: [
+      "Rohit Sharma",
+      "Shubman Gill",
+      "Virat Kohli",
+      "Shreyas Iyer",
+      "KL Rahul",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Axar Patel",
+      "Kuldeep Yadav",
+      "Jasprit Bumrah",
+      "Mohammed Siraj",
+    ],
+    bowlingOrder: [
+      "Mitchell Starc",
+      "Pat Cummins",
+      "Josh Hazlewood",
+      "Adam Zampa",
+      "Glenn Maxwell",
+    ],
+  },
+
+  away: {
+    battingOrder: [
+      "David Warner",
+      "Travis Head",
+      "Mitchell Marsh",
+      "Steve Smith",
+      "Marnus Labuschagne",
+      "Glenn Maxwell",
+      "Josh Inglis",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Adam Zampa",
+      "Josh Hazlewood",
+    ],
+    bowlingOrder: [
+      "Jasprit Bumrah",
+      "Mohammed Siraj",
+      "Ravindra Jadeja",
+      "Axar Patel",
+      "Kuldeep Yadav",
+      "Hardik Pandya",
+    ],
+  },
+};
+
 // Create a new match
 async function createMatch(matchData) {
-  return await Match.create(matchData);
+  const initialPlayers = matchData.lineups
+    ? require("./inningsService").createInningsPlayers(
+        matchData.lineups,
+        1
+      )
+    : undefined;
+
+  return await Match.create({
+    ...matchData,
+    ...(initialPlayers && { currentPlayers: initialPlayers }),
+  });
 }
 
 // Get all matches
@@ -21,7 +80,20 @@ async function createDemoMatch() {
   const existingMatch = await Match.findOne({ matchId: "demo" });
 
   if (existingMatch) {
-    console.log("Demo match already exists");
+    const hasLineups =
+      existingMatch.lineups?.home?.battingOrder?.length &&
+      existingMatch.lineups?.away?.battingOrder?.length &&
+      existingMatch.lineups?.home?.bowlingOrder?.length &&
+      existingMatch.lineups?.away?.bowlingOrder?.length;
+
+    if (!hasLineups) {
+      existingMatch.lineups = DEMO_LINEUPS;
+      await existingMatch.save();
+      console.log("Demo match lineups initialized");
+    } else {
+      console.log("Demo match already exists");
+    }
+
     return existingMatch;
   }
 
@@ -41,6 +113,8 @@ async function createDemoMatch() {
         shortName: "AUS",
       },
     },
+
+    lineups: DEMO_LINEUPS,
   });
 
   console.log("Demo match created successfully");
@@ -54,7 +128,3 @@ module.exports = {
   getMatchById,
   createDemoMatch,
 };
-
-
-
-

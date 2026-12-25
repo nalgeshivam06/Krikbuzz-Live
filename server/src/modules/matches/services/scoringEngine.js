@@ -194,11 +194,15 @@ function calculateOvers(legalBalls) {
 }
 
 function isInningsComplete(score, maxOvers = 20, target = null) {
-  return (
-    score.wickets >= 10 ||
-    score.legalBalls >= maxOvers * 6 ||
-    (target !== null && score.runs >= target)
-  );
+  const allOut = score.wickets >= 10;
+
+  const oversCompleted =
+    maxOvers !== null && score.legalBalls >= maxOvers * 6;
+
+  const targetReached =
+    target !== null && score.runs >= target;
+
+  return allOut || oversCompleted || targetReached;
 }
 
 function updateScore(currentScore, ball) {
