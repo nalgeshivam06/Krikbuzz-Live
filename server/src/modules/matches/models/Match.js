@@ -51,6 +51,7 @@ const matchSchema = new mongoose.Schema(
       legalBalls: { type: Number, default: 0, min: 0 },
       runRate: { type: Number, default: 0, min: 0 },
     },
+
     inningsScores: {
       type: [
         {
@@ -87,19 +88,23 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
+
     currentPlayers: {
       striker: {
         type: String,
         default: "Rohit Sharma",
       },
+
       nonStriker: {
         type: String,
         default: "Shubman Gill",
       },
+
       bowler: {
         type: String,
         default: "Mitchell Starc",
       },
+
       battingOrder: {
         type: [String],
         default: [
@@ -116,12 +121,44 @@ const matchSchema = new mongoose.Schema(
           "Mohammed Siraj",
         ],
       },
+
       nextBatterIndex: {
         type: Number,
         default: 2,
       },
+
+      bowlingOrder: {
+        type: [String],
+        default: [
+          "Mitchell Starc",
+          "Pat Cummins",
+          "Josh Hazlewood",
+          "Adam Zampa",
+          "Glenn Maxwell",
+        ],
+      },
+
+      nextBowlerIndex: {
+        type: Number,
+        default: 1,
+      },
+
+      bowlingFigures: {
+        type: [
+          {
+            player: {
+              type: String,
+              required: true,
+            },
+            legalBalls: {
+              type: Number,
+              default: 0,
+            },
+          },
+        ],
+        default: [],
+      },
     },
-    
 
     currentSeq: {
       type: Number,

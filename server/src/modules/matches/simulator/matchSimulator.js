@@ -8,6 +8,7 @@ let isGenerating = false;
 const DEMO_MATCH_ID = "demo";
 const BALL_INTERVAL = 3000;
 
+
 async function generateNextBall() {
   if (isGenerating) return;
 
@@ -18,41 +19,71 @@ async function generateNextBall() {
       matchId: DEMO_MATCH_ID,
     });
 
+    // if (!match || match.status !== "live") {
+    //   stopSimulator();
+    //   return;
+    // }
     if (!match || match.status !== "live") {
+      console.log("SIMULATOR STOP REASON:", {
+        matchFound: Boolean(match),
+        status: match?.status,
+        matchId: match?.matchId,
+      });
+
       stopSimulator();
       return;
     }
 
     const legalBalls = match.score.legalBalls;
+    const players = match.currentPlayers;
 
     const outcomes = [0, 1, 1, 2, 2, 3, 4, 4, 6];
 
-    const runs =
-      outcomes[Math.floor(Math.random() * outcomes.length)];
+    const isWicket = Math.random() < 0.10;
+
+    const runs = isWicket
+      ? 0
+      : outcomes[Math.floor(Math.random() * outcomes.length)];
+
+    const dismissalTypes = ["bowled", "caught", "lbw"];
+
+    const wicketKind = isWicket
+      ? dismissalTypes[
+          Math.floor(Math.random() * dismissalTypes.length)
+        ]
+      : null;
 
     const ballData = {
       innings: match.currentInnings,
       over: Math.floor(legalBalls / 6),
       ballInOver: (legalBalls % 6) + 1,
 
-      batter: match.currentPlayers?.striker ?? "Rohit Sharma",
-      bowler: match.currentPlayers?.bowler ?? "Mitchell Starc",
+      batter: players.striker,
+      bowler: players.bowler,
 
       runs: {
         batter: runs,
+        completed: runs === 4 || runs === 6 ? 0 : runs,
       },
 
       extras: {
-        type: "none",
-        runs: 0,
+        wide: 0,
+        noBall: 0,
+        bye: 0,
+        legBye: 0,
+        penalty: 0,
       },
 
       wicket: {
-        isWicket: false,
+        isWicket,
+        playerOut: isWicket ? players.striker : null,
+        dismissedPlayerRole: isWicket ? "striker" : null,
+        kind: wicketKind,
       },
 
-      commentary:
-        runs === 0
+      commentary: isWicket
+        ? `OUT! ${players.striker} is ${wicketKind}!`
+        : runs === 0
           ? "Dot ball! Good bowling."
           : `${runs} run${runs > 1 ? "s" : ""} scored!`,
     };
@@ -63,7 +94,6 @@ async function generateNextBall() {
       `SIMULATOR: Innings ${ball.innings}, Ball ${ball.seq} generated`
     );
 
-    // Check whether the match completed after this delivery.
     const updatedMatch = await Match.findOne({
       matchId: DEMO_MATCH_ID,
     });
@@ -77,6 +107,7 @@ async function generateNextBall() {
     isGenerating = false;
   }
 }
+
 
 function startSimulator() {
   if (simulatorTimer) {

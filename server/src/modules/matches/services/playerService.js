@@ -9,17 +9,28 @@ function updatePlayerPositions(
   let nonStriker = currentPlayers.nonStriker;
 
   let nextBatterIndex = currentPlayers.nextBatterIndex ?? 2;
+  const battingOrder = currentPlayers.battingOrder ?? [];
 
-  const batterRuns = ball.runs?.batter ?? 0;
-  const extraRuns = ball.extras?.runs ?? 0;
-  const totalRuns = batterRuns + extraRuns;
+  const completedRuns = ball.runs?.completed ?? 0;
+  const wicket = ball.wicket?.isWicket ?? false;
+  const wicketKind = ball.wicket?.kind;
+  const playerOut = ball.wicket?.playerOut;
 
-  // Rotate strike after an odd number of completed runs.
-  if (totalRuns % 2 !== 0) {
+  // Each completed run changes the ends of the two batters.
+  if (completedRuns % 2 !== 0) {
     [striker, nonStriker] = [nonStriker, striker];
   }
 
-  // Rotate strike at the end of a completed over.
+  // On a run-out, account for crossing during the unfinished run.
+  if (
+    wicket &&
+    wicketKind === "runOut" &&
+    ball.wicket.battersCrossed === true
+  ) {
+    [striker, nonStriker] = [nonStriker, striker];
+  }
+
+  // At the end of an over, the batters change ends.
   if (
     isLegalDelivery &&
     legalBallsAfterDelivery > 0 &&
@@ -28,17 +39,20 @@ function updatePlayerPositions(
     [striker, nonStriker] = [nonStriker, striker];
   }
 
-  // Replace the dismissed batter.
-  if (ball.wicket?.isWicket) {
-    const playerOut = ball.wicket.playerOut || striker;
-    const battingOrder = currentPlayers.battingOrder ?? [];
+  // Replace the dismissed batter at their current end.
+  if (wicket) {
+    if (!playerOut) {
+      throw new Error("Dismissed player is required");
+    }
 
-    const nextBatter = battingOrder[nextBatterIndex];
+    const nextBatter = battingOrder[nextBatterIndex] ?? null;
 
-    if (playerOut === striker) {
-      striker = nextBatter ?? null;
-    } else if (playerOut === nonStriker) {
-      nonStriker = nextBatter ?? null;
+    if (striker === playerOut) {
+      striker = nextBatter;
+    } else if (nonStriker === playerOut) {
+      nonStriker = nextBatter;
+    } else {
+      throw new Error("Dismissed player is not currently batting");
     }
 
     if (nextBatter) {
@@ -47,12 +61,81 @@ function updatePlayerPositions(
   }
 
   return {
+    ...currentPlayers,
     striker,
     nonStriker,
-    bowler: currentPlayers.bowler,
-    battingOrder: currentPlayers.battingOrder,
     nextBatterIndex,
   };
 }
 
-module.exports = { updatePlayerPositions };
+function rotateBowler(currentPlayers) {
+  const bowlingOrder = currentPlayers.bowlingOrder ?? [];
+  const bowlingFigures = currentPlayers.bowlingFigures ?? [];
+
+  const previousBowler = currentPlayers.bowler;
+  const nextBowlerIndex = currentPlayers.nextBowlerIndex ?? 0;
+
+  if (bowlingOrder.length < 2) {
+    throw new Error("At least two bowlers are required");
+  }
+
+  for (let i = 0; i < bowlingOrder.length; i++) {
+    const index = (nextBowlerIndex + i) % bowlingOrder.length;
+    const candidate = bowlingOrder[index];
+
+    const figure = bowlingFigures.find(
+      (item) => item.player === candidate
+    );
+
+    const legalBallsBowled = figure?.legalBalls ?? 0;
+
+    // T20 limit: four overs per bowler.
+    if (
+      candidate !== previousBowler &&
+      legalBallsBowled < 24
+    ) {
+      return {
+        ...currentPlayers,
+        bowler: candidate,
+        nextBowlerIndex: (index + 1) % bowlingOrder.length,
+      };
+    }
+  }
+
+  throw new Error("No eligible bowler available");
+}
+
+function updateBowlingFigures(currentPlayers, ball, isLegalDelivery) {
+  const bowlingFigures = (currentPlayers.bowlingFigures ?? []).map(
+    (figure) => ({
+      ...figure,
+    })
+  );
+
+  const bowler = ball.bowler;
+
+  let figure = bowlingFigures.find(
+    (item) => item.player === bowler
+  );
+
+  if (!figure) {
+    figure = {
+      player: bowler,
+      legalBalls: 0,
+    };
+
+    bowlingFigures.push(figure);
+  }
+
+  if (isLegalDelivery) {
+    figure.legalBalls += 1;
+  }
+
+  return bowlingFigures;
+}
+
+module.exports = {
+  updatePlayerPositions,
+  rotateBowler,
+  updateBowlingFigures,
+};
