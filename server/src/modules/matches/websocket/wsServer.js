@@ -43,16 +43,31 @@ function initializeWebSocket(server) {
         return;
       }
 
-      const historicalBalls = await getBalls(matchId, since);
+      let historicalBalls = [];
+      let cursor = since;
+
+      while (true) {
+        const result = await getBalls(matchId, {
+          since: cursor,
+          limit: 100,
+        });
+
+        historicalBalls.push(...result.balls);
+
+        if (!result.hasMore || result.balls.length === 0) {
+          break;
+        }
+
+        cursor = result.balls[result.balls.length - 1].seq;
+      }
 
       if (socket.readyState !== WebSocket.OPEN) {
         removeClient(matchId, subscription);
         return;
       }
+
       completeReplay(subscription, historicalBalls, since);
 
-
-    //   completeReplay(subscription, historicalBalls);
         
     } catch (error) {
       console.error("WebSocket connection error:", error.message);
