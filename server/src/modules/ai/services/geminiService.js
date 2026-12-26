@@ -64,5 +64,66 @@ Answer the fan using the match data above.
 
   return answer;
 }
+async function moderateChatMessage(message) {
+  const ai = await getAIClient();
 
-module.exports = { askGemini };
+  const response = await ai.models.generateContent({
+    model: MODEL,
+    contents: `
+You are a chat moderation system for a live cricket fan community.
+
+Evaluate the following user message.
+
+Flag content that contains:
+- Hate speech or targeted harassment
+- Threats or encouragement of violence
+- Severe personal abuse or bullying
+- Sexually explicit content
+- Spam, scams or malicious links
+
+Do not flag:
+- Normal cricket banter
+- Friendly rivalry between teams
+- Criticism of players' performance
+- Mild frustration or ordinary disagreement
+
+Return ONLY valid JSON in this exact format:
+{
+  "approved": true,
+  "reason": "Short explanation"
+}
+
+Set approved to false when the message violates the rules.
+
+USER MESSAGE:
+${JSON.stringify(message)}
+`,
+    config: {
+      temperature: 0,
+      maxOutputTokens: 100,
+    },
+  });
+
+  const result = response.text?.trim();
+
+  if (!result) {
+    throw new Error("Gemini moderation returned an empty response");
+  }
+
+  const cleanedResult = result
+    .replace(/^```json\s*/i, "")
+    .replace(/\s*```$/, "");
+
+  const moderation = JSON.parse(cleanedResult);
+
+  if (typeof moderation.approved !== "boolean") {
+    throw new Error("Invalid Gemini moderation response");
+  }
+
+  return moderation;
+}
+
+module.exports = {
+  askGemini,
+  moderateChatMessage,
+};
