@@ -73,7 +73,14 @@ function App() {
   const [apiStatus, setApiStatus] = useState('Checking')
   const [match, setMatch] = useState(null)
   const [recentBalls, setRecentBalls] = useState([])
+  const [prediction, setPrediction] = useState(null)
   const [connectionStatus, setConnectionStatus] = useState('Connecting')
+
+  // Ask the Match
+  const [question, setQuestion] = useState('')
+  const [aiAnswer, setAiAnswer] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   useEffect(() => {
     fetch('/api/health')
@@ -107,26 +114,49 @@ function App() {
 
       return data.scoreboard
     }
+    async function refreshPrediction() {
+      try {
+        const response = await fetch('/api/predictions/demo-live')
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch prediction')
+        }
+
+        const result = await response.json()
+
+        if (!cancelled) {
+          setPrediction(result.data)
+        }
+      } catch (error) {
+        console.error('Prediction fetch failed:', error)
+      }
+    }
 
     async function connectLiveMatch() {
       try {
-        const [scoreboardResponse, ballsResponse] = await Promise.all([
-          fetch('/api/matches/demo-live/scoreboard'),
-          fetch('/api/matches/demo-live/balls?limit=10'),
-        ])
+        const [scoreboardResponse, ballsResponse, predictionResponse] =
+          await Promise.all([
+            fetch('/api/matches/demo-live/scoreboard'),
+            fetch('/api/matches/demo-live/balls?limit=10'),
+            fetch('/api/predictions/demo-live'),
+          ])
 
-        if (!scoreboardResponse.ok || !ballsResponse.ok) {
+        if (!scoreboardResponse.ok || !ballsResponse.ok || !predictionResponse.ok) {
           throw new Error('Failed to fetch match data')
         }
 
         const scoreboardData = await scoreboardResponse.json()
         const ballsData = await ballsResponse.json()
 
+        const predictionData = await predictionResponse.json()
+
         if (cancelled) return
 
         const initialMatch = scoreboardData.scoreboard
 
         setMatch(initialMatch)
+
+        setPrediction(predictionData.data)
 
         setRecentBalls(
           [...ballsData.balls].reverse()
@@ -171,6 +201,12 @@ function App() {
       socket.onmessage = async (event) => {
         try {
           const message = JSON.parse(event.data)
+
+          if (message.type === 'prediction') {
+            setPrediction(message.data)
+            console.log('LIVE PREDICTION UPDATED:', message.data)
+            return
+          }
 
           if (message.type !== 'ball') return
 
@@ -233,6 +269,42 @@ function App() {
 
   const matchResult = match ? getMatchResult(match) : ''
 
+  async function handleAskMatch(event) {
+    event.preventDefault()
+
+    if (question.trim().length < 3) {
+      setAiError('Please enter a question with at least 3 characters.')
+      return
+    }
+
+    setAiLoading(true)
+    setAiError('')
+    setAiAnswer('')
+
+    try {
+      const response = await fetch('/api/ai/demo-live/ask', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          question: question.trim(),
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to get AI response')
+      }
+
+      setAiAnswer(result.data.answer)
+    } catch (error) {
+      setAiError(error.message || 'Unable to contact AI assistant.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
   const latestBall = recentBalls[0]
 
   const runsNeeded = match?.target
@@ -509,51 +581,117 @@ function App() {
           </div>
 
           <aside className="side-column">
-            <section className="panel ai-panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">POWERED BY GEMINI</p>
-                  <h2>AI Commentary</h2>
+          <section className="panel ai-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">POWERED BY GEMINI</p>
+                <h2>Ask the Match</h2>
+              </div>
+              <span className="ai-icon">✦</span>
+            </div>
+
+            <div className="ai-content">
+              <span className="ai-badge">LIVE MATCH AI</span>
+
+              <p>
+                Ask anything about the current match, score, players or match situation.
+              </p>
+
+              <form onSubmit={handleAskMatch} className="ask-match-form">
+                <input
+                  type="text"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="e.g. Who is likely to win?"
+                  maxLength={500}
+                  disabled={aiLoading}
+                />
+
+                <button type="submit" disabled={aiLoading || question.trim().length < 3}>
+                  {aiLoading ? 'Thinking...' : 'Ask AI'}
+                </button>
+              </form>
+
+              {aiError && (
+                <p className="ai-error">{aiError}</p>
+              )}
+
+              {aiAnswer && (
+                <div className="ai-answer">
+                  <strong>AI Answer</strong>
+                  <p>{aiAnswer}</p>
                 </div>
-                <span className="ai-icon">✦</span>
-              </div>
+              )}
 
-              <div className="ai-content">
-                <span className="ai-badge">LATEST DELIVERY</span>
-
-                <p>
-                  {latestBall?.commentary ||
-                    'AI match insights will appear here as the match progresses.'}
-                </p>
-
-                <span className="ai-footnote">
-                  Live ball feed · AI analysis integration pending
-                </span>
-              </div>
-            </section>
+              <span className="ai-footnote">
+                Answers generated using live match data.
+              </span>
+            </div>
+          </section>
 
             <section className="panel prediction-panel">
               <div className="panel-heading">
                 <div>
-                  <p className="eyebrow">FAN ENGAGEMENT</p>
-                  <h2>Over Predictions</h2>
+                  <p className="eyebrow">AI MATCH ANALYSIS</p>
+                  <h2>Win Probability</h2>
                 </div>
                 <span className="prediction-icon">🎯</span>
               </div>
 
-              <p className="panel-description">
-                How many runs will the batting team score in the next over?
-              </p>
+              {prediction ? (
+                <>
+                  <div className="win-probability">
+                    <div className="probability-team">
+                      <span>{prediction.homeTeam}</span>
+                      <strong>
+                        {(prediction.homeWinProbability * 100).toFixed(1)}%
+                      </strong>
+                    </div>
 
-              <div className="prediction-options">
-                {['0–5', '6–10', '11+'].map((option) => (
-                  <button key={option} className="prediction-option" disabled>
-                    {option}
-                  </button>
-                ))}
-              </div>
+                    <div className="probability-bar">
+                      <div
+                        className="probability-home"
+                        style={{
+                          width: `${prediction.homeWinProbability * 100}%`,
+                        }}
+                      />
+                      <div
+                        className="probability-away"
+                        style={{
+                          width: `${prediction.awayWinProbability * 100}%`,
+                        }}
+                      />
+                    </div>
 
-              <p className="prediction-note">Predictions coming soon</p>
+                    <div className="probability-team">
+                      <span>{prediction.awayTeam}</span>
+                      <strong>
+                        {(prediction.awayWinProbability * 100).toFixed(1)}%
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="predicted-winner">
+                    <span>AI PREDICTED WINNER</span>
+                    <strong>{prediction.predictedWinner || 'Match tied'}</strong>
+                  </div>
+
+                  {prediction.projectedScore !== null &&
+                    prediction.projectedScore !== undefined && (
+                      <p className="prediction-note">
+                        Projected first innings score: {prediction.projectedScore}
+                      </p>
+                    )}
+
+                  <p className="prediction-note">
+                    Model: {prediction.modelVersion} · Updated live
+                  </p>
+                </>
+              ) : (
+                <p className="prediction-note">
+                  Calculating match probabilities...
+                </p>
+              )}
             </section>
 
             <section className="panel community-panel">

@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 
 const Match = require("../models/Match");
 const Ball = require("../models/Ball");
+const Prediction = require("../../predictions/models/Prediction");
+const {calculatePrediction,} = require("../../predictions/services/predictionService");
 const { getMatchRules } = require("../config/matchRules");
 
 const {
@@ -12,7 +14,7 @@ const {
   isInningsComplete,
 } = require("./scoringEngine");
 
-const { broadcastBall } = require("../websocket/wsManager");
+const { broadcastBall,broadcastPrediction, } = require("../websocket/wsManager");
 
 const {
   updatePlayerPositions,
@@ -227,10 +229,51 @@ async function addBall(matchId, ballData) {
       savedBall = ball;
     });
 
-    // Broadcast only after the transaction succeeds.
-    broadcastBall(matchId, savedBall);
+    // Broadcast the ball only after the transaction succeeds.
+      broadcastBall(matchId, savedBall);
 
-    return savedBall;
+      // Calculate and broadcast the updated prediction.
+      // Prediction failures must never affect ball processing.
+      try {
+        const updatedMatch = await Match.findOne({ matchId }).lean();
+
+        if (updatedMatch) {
+          const prediction = calculatePrediction(updatedMatch);
+
+          const savedPrediction = await Prediction.findOneAndUpdate(
+            {
+              matchId,
+              seq: updatedMatch.currentSeq,
+            },
+            {
+              $set: {
+                innings: updatedMatch.currentInnings,
+                homeWinProbability: prediction.homeWinProbability,
+                awayWinProbability: prediction.awayWinProbability,
+                predictedWinner: prediction.predictedWinner,
+                projectedScore: prediction.projectedScore,
+                modelVersion: prediction.modelVersion,
+              },
+            },
+            {
+              new: true,
+              upsert: true,
+              runValidators: true,
+            }
+          );
+
+          broadcastPrediction(matchId, {
+            ...prediction,
+            _id: savedPrediction._id,
+            createdAt: savedPrediction.createdAt,
+          });
+        }
+      } catch (error) {
+        console.error("Prediction update failed:", error.message);
+      }
+
+      return savedBall;
+
   } finally {
     await session.endSession();
   }

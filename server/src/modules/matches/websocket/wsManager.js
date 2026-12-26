@@ -16,9 +16,7 @@ function addClient(matchId, socket) {
 
   matchClients.get(matchId).add(subscription);
 
-  socket.on("close", () => {
-    removeClient(matchId, subscription);
-  });
+  socket.on("close", () => removeClient(matchId, subscription));
 
   return subscription;
 }
@@ -37,15 +35,12 @@ function removeClient(matchId, subscription) {
 
 function sendBall(socket, ball) {
   if (socket.readyState === WebSocket.OPEN) {
-    socket.send(
-      JSON.stringify({
-        type: "ball",
-        data: ball,
-      })
-    );
+    socket.send(JSON.stringify({
+      type: "ball",
+      data: ball,
+    }));
   }
 }
-
 
 function completeReplay(subscription, historicalBalls, since) {
   let lastSeq = since;
@@ -82,9 +77,30 @@ function broadcastBall(matchId, ball) {
   }
 }
 
+function broadcastPrediction(matchId, prediction) {
+  const clients = matchClients.get(matchId);
+
+  if (!clients) return;
+
+  const message = JSON.stringify({
+    type: "prediction",
+    data: prediction,
+  });
+
+  for (const subscription of clients) {
+    if (
+      !subscription.replaying &&
+      subscription.socket.readyState === WebSocket.OPEN
+    ) {
+      subscription.socket.send(message);
+    }
+  }
+}
+
 module.exports = {
   addClient,
   removeClient,
   completeReplay,
   broadcastBall,
+  broadcastPrediction,
 };
