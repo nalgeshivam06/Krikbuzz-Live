@@ -2,29 +2,78 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
-const recentBalls = [
-  { ball: '1', result: '1', type: 'run' },
-  { ball: '2', result: '4', type: 'four' },
-  { ball: '3', result: '0', type: 'dot' },
-  { ball: '4', result: '2', type: 'run' },
-  { ball: '5', result: '6', type: 'six' },
-  { ball: '6', result: 'W', type: 'wicket' },
-]
+function getBallResult(ball) {
+  if (ball.wicket?.isWicket) return 'W'
 
-const stats = [
-  { label: 'Run Rate', value: '8.42' },
-  { label: 'Required Rate', value: '9.15' },
-  { label: 'Partnership', value: '42 (21)' },
-  { label: 'Last 5 Overs', value: '48 runs' },
-]
+  const extras = ball.extras || {}
+
+  if (extras.wide > 0 || extras.type === 'wide') return 'WD'
+  if (extras.noBall > 0 || extras.type === 'noBall') return 'NB'
+  if (extras.bye > 0) return `${extras.bye}B`
+  if (extras.legBye > 0) return `${extras.legBye}LB`
+
+  if (ball.runs?.batter > 0) return ball.runs.batter
+
+  if (ball.runs?.total > 0) return ball.runs.total
+
+  return '0'
+}
+
+function getBallClass(ball) {
+  if (ball.wicket?.isWicket) return 'wicket'
+
+  const extras = ball.extras || {}
+
+  if (
+    extras.wide > 0 ||
+    extras.noBall > 0 ||
+    ['wide', 'noBall'].includes(extras.type)
+  ) {
+    return 'extra'
+  }
+
+  if ([4, 6].includes(ball.runs?.batter)) return 'boundary'
+
+  return 'normal'
+}
+
+function getMatchResult(scoreboard) {
+  const { battingTeam, score, target } = scoreboard
+
+  if (scoreboard.status !== 'completed') {
+    if (target) {
+      const runsNeeded = target - score.runs
+      const ballsRemaining = Math.max(0, 120 - score.legalBalls)
+
+      return runsNeeded > 0
+        ? `${battingTeam.name} need ${runsNeeded} runs from ${ballsRemaining} balls`
+        : `${battingTeam.name} have reached the target`
+    }
+
+    return `${battingTeam.name} batting`
+  }
+
+  if (!target) return 'Match completed'
+
+  const runsShort = target - 1 - score.runs
+
+  if (runsShort > 0) {
+    return `${battingTeam.name} lost by ${runsShort} runs`
+  }
+
+  if (score.runs >= target) {
+    return `${battingTeam.name} won the match`
+  }
+
+  return 'Match tied'
+}
 
 function App() {
   const [activeTab, setActiveTab] = useState('Overview')
   const [apiStatus, setApiStatus] = useState('Checking')
   const [match, setMatch] = useState(null)
-  const [recentBalls, setRecentBalls] = useState([]);
-
-  //console.log('APP COMPONENT RENDERED')
+  const [recentBalls, setRecentBalls] = useState([])
+  const [connectionStatus, setConnectionStatus] = useState('Connecting')
 
   useEffect(() => {
     fetch('/api/health')
@@ -34,111 +83,177 @@ function App() {
       })
       .then(() => setApiStatus('Connected'))
       .catch(() => setApiStatus('Disconnected'))
-  }, [])    
-    useEffect(() => {
-    let ws;
-    let cancelled = false;
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    let socket = null
+    let reconnectTimer = null
+    let reconnectDelay = 2000
+    let lastSeq = 0
+
+    async function refreshScoreboard() {
+      const response = await fetch('/api/matches/demo/scoreboard')
+
+      if (!response.ok) {
+        throw new Error('Failed to refresh scoreboard')
+      }
+
+      const data = await response.json()
+
+      if (!cancelled) {
+        setMatch(data.scoreboard)
+      }
+
+      return data.scoreboard
+    }
 
     async function connectLiveMatch() {
       try {
-        const response = await fetch('/api/matches/demo');
+        const [scoreboardResponse, ballsResponse] = await Promise.all([
+          fetch('/api/matches/demo/scoreboard'),
+          fetch('/api/matches/demo/balls?limit=10'),
+        ])
 
-        if (!response.ok) {
-          throw new Error('Failed to fetch match');
+        if (!scoreboardResponse.ok || !ballsResponse.ok) {
+          throw new Error('Failed to fetch match data')
         }
 
-        const data = await response.json();
+        const scoreboardData = await scoreboardResponse.json()
+        const ballsData = await ballsResponse.json()
 
-        if (cancelled) return;
+        if (cancelled) return
 
-        const initialMatch = data.match;
-        setMatch(initialMatch);
+        const initialMatch = scoreboardData.scoreboard
 
-        // Start from the latest saved ball.
-        let lastSeq = initialMatch.currentSeq;
+        setMatch(initialMatch)
 
-        ws = new WebSocket(
-          `ws://${window.location.hostname}:5000/ws?matchId=demo&since=${lastSeq}`
-        );
+        setRecentBalls(
+          [...ballsData.balls].reverse()
+        )
 
-        ws.onopen = () => {
-          console.log('WEBSOCKET CONNECTED');
-        };
+        lastSeq = ballsData.balls.reduce(
+          (latest, ball) => Math.max(latest, ball.seq),
+          0
+        )
 
-        ws.onmessage = (event) => {
-          const message = JSON.parse(event.data);
+        if (initialMatch.status !== 'live') {
+          setConnectionStatus('Match completed')
+          return
+        }
 
-          if (message.type !== 'ball') return;
-
-          const ball = message.data;
-
-          // Ignore duplicate or old events.
-          if (ball.seq <= lastSeq) return;
-
-          lastSeq = ball.seq;
-          
-          setRecentBalls((previousBalls) =>
-            [ball, ...previousBalls].slice(0, 10)
-          );
-
-          setMatch((previousMatch) => {
-            if (!previousMatch) return previousMatch;
-
-            const runs = previousMatch.score.runs + ball.runs.total;
-
-            const wickets =
-              previousMatch.score.wickets +
-              (ball.wicket?.isWicket ? 1 : 0);
-
-            const legalBalls =
-              previousMatch.score.legalBalls +
-              (ball.isLegalDelivery ? 1 : 0);
-
-            return {
-              ...previousMatch,
-              currentSeq: ball.seq,
-              score: {
-                runs,
-                wickets,
-                legalBalls,
-                runRate:
-                  legalBalls === 0
-                    ? 0
-                    : Number(((runs / legalBalls) * 6).toFixed(2)),
-              },
-            };
-          });
-
-          console.log('LIVE SCORE UPDATED:', ball.seq);
-        };
-
-        ws.onerror = (error) => {
-          console.error('WEBSOCKET ERROR:', error);
-        };
-
-        ws.onclose = () => {
-          console.log('WEBSOCKET DISCONNECTED');
-        };
+        connectWebSocket()
       } catch (error) {
-        console.error('Live match error:', error);
+        console.error('Live match initialization failed:', error)
+        setConnectionStatus('Disconnected')
       }
     }
 
-    connectLiveMatch();
+    function connectWebSocket() {
+      if (cancelled) return
+
+      const protocol =
+        window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+
+      const wsUrl =
+        `${protocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq}`
+
+      socket = new WebSocket(wsUrl)
+
+      socket.onopen = () => {
+        if (cancelled) return
+
+        console.log('WEBSOCKET CONNECTED')
+        setConnectionStatus('Connected')
+        reconnectDelay = 2000
+      }
+
+      socket.onmessage = async (event) => {
+        try {
+          const message = JSON.parse(event.data)
+
+          if (message.type !== 'ball') return
+
+          const ball = message.data
+
+          if (ball.seq <= lastSeq) return
+
+          lastSeq = ball.seq
+
+          setRecentBalls((previousBalls) =>
+            [ball, ...previousBalls].slice(0, 10)
+          )
+
+          await refreshScoreboard()
+
+          console.log('LIVE SCORE UPDATED:', ball.seq)
+        } catch (error) {
+          console.error('WebSocket message error:', error)
+        }
+      }
+
+      socket.onerror = (error) => {
+        console.error('WEBSOCKET ERROR:', error)
+      }
+
+      socket.onclose = () => {
+        if (cancelled) return
+
+        setConnectionStatus('Reconnecting')
+        console.log('WEBSOCKET DISCONNECTED')
+
+        reconnectTimer = setTimeout(() => {
+          connectWebSocket()
+        }, reconnectDelay)
+
+        reconnectDelay = Math.min(reconnectDelay * 2, 15000)
+      }
+    }
+
+    connectLiveMatch()
 
     return () => {
-      cancelled = true;
-      ws?.close();
-    };
-  }, []);
-  
+      cancelled = true
+      clearTimeout(reconnectTimer)
+
+      if (socket) {
+        socket.onclose = null
+        socket.close()
+      }
+    }
+  }, [])
+
+  const battingTeam = match?.battingTeam
+  const bowlingTeam = match?.bowlingTeam
+  const currentScore = match?.score
+
+  const previousInnings = match?.inningsScores?.find(
+    (innings) => innings.innings !== match.innings
+  )
+
+  const matchResult = match ? getMatchResult(match) : ''
+
+  const latestBall = recentBalls[0]
+
+  const runsNeeded = match?.target
+    ? Math.max(0, match.target - currentScore.runs)
+    : null
+
+  const requiredRate =
+    runsNeeded !== null && currentScore.legalBalls < 120
+      ? (
+          (runsNeeded / (120 - currentScore.legalBalls)) * 6
+        ).toFixed(2)
+      : null
 
   return (
     <div className="app">
       <header className="topbar">
         <a href="/" className="brand">
           <span className="brand-icon">K</span>
-          <span>KRIK<span className="brand-green">BUZZ</span></span>
+          <span>
+            KRIK<span className="brand-green">BUZZ</span>
+          </span>
           <span className="brand-live">LIVE</span>
         </a>
 
@@ -172,70 +287,115 @@ function App() {
               Every ball. Every moment. Every insight.
             </p>
           </div>
+
           <div className="live-label">
-            <span className="live-dot" /> LIVE MATCH
+            <span className="live-dot" />
+            {match?.status === 'live' ? 'LIVE MATCH' : 'MATCH CENTRE'}
           </div>
         </div>
 
         <section className="scoreboard">
           <div className="match-info">
             <span className="match-tag">DEMO MATCH</span>
-            <span>International T20 · 1st Innings</span>
-            <span className="match-live"><span /> LIVE</span>
+            <span>
+              {match
+                ? `${match.format} · Innings ${match.innings}`
+                : 'Loading match...'}
+            </span>
+            <span className="match-live">
+              <span />
+              {match?.status?.toUpperCase() || 'LOADING'}
+            </span>
           </div>
 
           <div className="teams">
             <div className="team">
-              <div className="team-flag">🇮🇳</div>
-              <div>
-                <h2>India</h2>
-                <p>IND</p>
+              <div className="team-flag">
+                {battingTeam?.shortName || '---'}
               </div>
-            <div className="team-score">
+
+              <div>
+                <h2>{battingTeam?.name || 'Loading...'}</h2>
+                <p>{battingTeam?.shortName || ''}</p>
+              </div>
+
+              <div className="team-score">
                 <strong>
-                  {match ? (
+                  {currentScore ? (
                     <>
-                      {match.score.runs}
-                      <span>/{match.score.wickets}</span>
+                      {currentScore.runs}
+                      <span>/{currentScore.wickets}</span>
                     </>
                   ) : 'Loading...'}
                 </strong>
-                <small>
-                  {match
-                    ? `${Math.floor(match.score.legalBalls / 6)}.${match.score.legalBalls % 6} Overs`
-                    : ''}
-                </small>
-            </div>
+                <small>{match?.overs || ''} Overs</small>
+              </div>
             </div>
 
             <div className="versus">VS</div>
 
             <div className="team">
-              <div className="team-flag">🇦🇺</div>
-              <div>
-                <h2>Australia</h2>
-                <p>AUS</p>
+              <div className="team-flag">
+                {bowlingTeam?.shortName || '---'}
               </div>
+
+              <div>
+                <h2>{bowlingTeam?.name || 'Loading...'}</h2>
+                <p>{bowlingTeam?.shortName || ''}</p>
+              </div>
+
               <div className="team-score">
-                <strong>142<span>/5</span></strong>
-                <small>15.3 Overs</small>
+                <strong>
+                  {previousInnings ? (
+                    <>
+                      {previousInnings.runs}
+                      <span>/{previousInnings.wickets}</span>
+                    </>
+                  ) : '--'}
+                </strong>
+                <small>
+                  {previousInnings
+                    ? `${Math.floor(previousInnings.legalBalls / 6)}.${previousInnings.legalBalls % 6} Overs`
+                    : 'Yet to bat'}
+                </small>
               </div>
             </div>
           </div>
 
           <div className="match-situation">
             <span className="situation-icon">🏏</span>
-            <p>Australia need <strong>45 runs</strong> from 27 balls</p>
-            <span className="situation-rate">RR 9.16</span>
+            <p>{matchResult}</p>
+            <span className="situation-rate">
+              {match?.status === 'live'
+                ? `RR ${currentScore?.runRate?.toFixed(2) ?? '0.00'}`
+                : match?.status?.toUpperCase()}
+            </span>
           </div>
 
           <div className="score-stats">
-            {stats.map((item) => (
-              <div className="stat" key={item.label}>
-                <span>{item.label}</span>
-                <strong>{item.value}</strong>
-              </div>
-            ))}
+            <div className="stat">
+              <span>Run Rate</span>
+              <strong>{currentScore?.runRate?.toFixed(2) ?? '--'}</strong>
+            </div>
+
+            <div className="stat">
+              <span>Required Rate</span>
+              <strong>
+                {match?.status === 'completed' ? '--' : requiredRate ?? '--'}
+              </strong>
+            </div>
+
+            <div className="stat">
+              <span>Target</span>
+              <strong>{match?.target ?? '--'}</strong>
+            </div>
+
+            <div className="stat">
+              <span>Runs Needed</span>
+              <strong>
+                {match?.status === 'completed' ? '--' : runsNeeded ?? '--'}
+              </strong>
+            </div>
           </div>
         </section>
 
@@ -247,70 +407,50 @@ function App() {
                   <p className="eyebrow">LIVE FEED</p>
                   <h2>Ball by Ball</h2>
                 </div>
-                <span className="over-label">OVER 16 · BALL 3</span>
+
+                <span className="over-label">
+                  {latestBall
+                    ? `OVER ${latestBall.over + 1} · BALL ${latestBall.ballInOver}`
+                    : 'NO DELIVERIES'}
+                </span>
               </div>
 
-              {/* <div className="current-over">
-                <span className="over-title">RECENT DELIVERIES</span>
-                <div className="ball-list">
-                  {recentBalls.map((ball) => (
-                    <div className={`ball ${ball.type}`} key={ball.ball}>
-                      {ball.result}
-                    </div>
-                  ))}
-                </div>
-              </div> */}
               <div className="current-over">
                 <span className="over-title">RECENT DELIVERIES</span>
 
                 <div className="ball-list">
                   {recentBalls.length > 0 ? (
-                    recentBalls.map((ball) => {
-                      const result =
-                        ball.wicket?.isWicket
-                          ? 'W'
-                          : ball.extras?.type === 'wide'
-                            ? 'WD'
-                            : ball.extras?.type === 'noBall'
-                              ? 'NB'
-                              : ball.runs.batter > 0
-                                ? ball.runs.batter
-                                : ball.extras?.runs > 0
-                                  ? ball.extras.runs
-                                  : '0';
-
-                      return (
-                        // <div className="ball" key={ball.seq}>
-                        //   {result}
-                        // </div>
-                        <div
-                          className={`ball ${
-                            ball.wicket?.isWicket
-                              ? 'wicket'
-                              : ['wide', 'noBall'].includes(ball.extras?.type)
-                                ? 'extra'
-                                : [4, 6].includes(ball.runs.batter)
-                                  ? 'boundary'
-                                  : 'normal'
-                          }`}
-                          key={ball.seq}
-                        >
-                          {result}
-                        </div>
-                        
-                      );
-                    })
+                    recentBalls.map((ball) => (
+                      <div
+                        className={`ball ${getBallClass(ball)}`}
+                        key={ball.seq}
+                        title={ball.commentary || ''}
+                      >
+                        {getBallResult(ball)}
+                      </div>
+                    ))
                   ) : (
-                    <span>Waiting for deliveries...</span>
+                    <span>No deliveries available.</span>
                   )}
                 </div>
               </div>
 
               <div className="delivery-detail">
-                <div className="delivery-number">16.3</div>
+                <div className="delivery-number">
+                  {latestBall
+                    ? `${latestBall.over + 1}.${latestBall.ballInOver}`
+                    : '--'}
+                </div>
+
                 <div>
-                  <strong>Good length delivery, defended!</strong>
-                  <p>The batter plays it safely back towards the bowler.</p>
+                  <strong>
+                    {latestBall?.commentary || 'Waiting for match updates...'}
+                  </strong>
+                  <p>
+                    {latestBall
+                      ? `${latestBall.batter} · ${latestBall.bowler}`
+                      : 'The latest delivery commentary will appear here.'}
+                  </p>
                 </div>
               </div>
             </section>
@@ -318,40 +458,49 @@ function App() {
             <section className="panel">
               <div className="panel-heading">
                 <div>
-                  <p className="eyebrow">MATCH ANALYTICS</p>
-                  <h2>Batting Performance</h2>
+                  <p className="eyebrow">MATCH STATUS</p>
+                  <h2>Current Players</h2>
                 </div>
-                <span className="small-tag">AUSTRALIA</span>
+                <span className="small-tag">
+                  {battingTeam?.shortName || 'MATCH'}
+                </span>
               </div>
 
               <div className="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>Batter</th>
-                      <th>R</th>
-                      <th>B</th>
-                      <th>4s</th>
-                      <th>6s</th>
-                      <th>SR</th>
+                      <th>Role</th>
+                      <th>Player</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     <tr>
-                      <td><strong>Travis Head</strong><small>Not out</small></td>
-                      <td>68</td>
-                      <td>35</td>
-                      <td>7</td>
-                      <td>3</td>
-                      <td>194.28</td>
+                      <td>Striker</td>
+                      <td>
+                        <strong>
+                          {match?.currentPlayers?.striker || 'Not available'}
+                        </strong>
+                      </td>
                     </tr>
+
                     <tr>
-                      <td><strong>Glenn Maxwell</strong><small>Not out</small></td>
-                      <td>24</td>
-                      <td>16</td>
-                      <td>2</td>
-                      <td>1</td>
-                      <td>150.00</td>
+                      <td>Non-striker</td>
+                      <td>
+                        <strong>
+                          {match?.currentPlayers?.nonStriker || 'Not available'}
+                        </strong>
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td>Bowler</td>
+                      <td>
+                        <strong>
+                          {match?.currentPlayers?.bowler || 'Not available'}
+                        </strong>
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -368,14 +517,18 @@ function App() {
                 </div>
                 <span className="ai-icon">✦</span>
               </div>
+
               <div className="ai-content">
-                <span className="ai-badge">MATCH INSIGHT</span>
+                <span className="ai-badge">LATEST DELIVERY</span>
+
                 <p>
-                  Australia are building momentum through a strong partnership.
-                  With over nine runs required per over, the next few deliveries
-                  could prove decisive.
+                  {latestBall?.commentary ||
+                    'AI match insights will appear here as the match progresses.'}
                 </p>
-                <span className="ai-footnote">Demo commentary · Not live AI yet</span>
+
+                <span className="ai-footnote">
+                  Live ball feed · AI analysis integration pending
+                </span>
               </div>
             </section>
 
@@ -387,16 +540,19 @@ function App() {
                 </div>
                 <span className="prediction-icon">🎯</span>
               </div>
+
               <p className="panel-description">
-                How many runs will Australia score in the next over?
+                How many runs will the batting team score in the next over?
               </p>
+
               <div className="prediction-options">
                 {['0–5', '6–10', '11+'].map((option) => (
-                  <button key={option} className="prediction-option">
+                  <button key={option} className="prediction-option" disabled>
                     {option}
                   </button>
                 ))}
               </div>
+
               <p className="prediction-note">Predictions coming soon</p>
             </section>
 
@@ -408,6 +564,7 @@ function App() {
                 </div>
                 <span>💬</span>
               </div>
+
               <div className="chat-preview">
                 <div className="chat-avatar">R</div>
                 <div>
@@ -415,6 +572,7 @@ function App() {
                   <p>What a partnership! 🔥</p>
                 </div>
               </div>
+
               <div className="chat-preview">
                 <div className="chat-avatar second">A</div>
                 <div>
@@ -422,6 +580,7 @@ function App() {
                   <p>Need a wicket now!</p>
                 </div>
               </div>
+
               <p className="chat-note">Live fan chat coming soon</p>
             </section>
           </aside>
