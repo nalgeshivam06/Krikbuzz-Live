@@ -30,6 +30,7 @@ async function submitFanPrediction({ matchId, userId, predictedResult }) {
   try {
     return await FanPrediction.create({
       matchId,
+      cycleId: match.cycleId || 1,
       userId,
       predictedResult,
     });
@@ -46,12 +47,18 @@ async function submitFanPrediction({ matchId, userId, predictedResult }) {
   }
 }
 async function getUserFanPrediction({ matchId, userId }) {
+  const match = await Match.findOne({ matchId }).lean();
+
+  if (!match) {
+    return null;
+  }
+
   return FanPrediction.findOne({
     matchId,
+    cycleId: match.cycleId || 1,
     userId,
   }).lean();
 }
-
 async function scoreFanPredictions(matchId) {
   const session = await mongoose.startSession();
 
@@ -69,6 +76,7 @@ async function scoreFanPredictions(matchId) {
 
       const predictions = await FanPrediction.find({
         matchId,
+        cycleId: match.cycleId || 1,
         isScored: false,
       }).session(session);
 

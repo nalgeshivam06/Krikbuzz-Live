@@ -7,6 +7,12 @@ const fanPredictionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    cycleId: {
+      type: Number,
+      required: true,
+      default: 1,
+      min: 1,
+    },
 
     userId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -36,7 +42,7 @@ const fanPredictionSchema = new mongoose.Schema(
 );
 
 fanPredictionSchema.index(
-  { matchId: 1, userId: 1 },
+  { matchId: 1, cycleId: 1, userId: 1 },
   { unique: true }
 );
 

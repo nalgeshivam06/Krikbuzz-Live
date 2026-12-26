@@ -12,6 +12,7 @@ async function resetLiveDemoMatch(matchId) {
   if (!match) {
     throw new Error("Live demo match not found");
   }
+  match.cycleId = (match.cycleId || 1) + 1;
 
   match.status = "live";
   match.currentInnings = 1;

@@ -9,6 +9,11 @@ const matchSchema = new mongoose.Schema(
       unique: true,
       trim: true,
     },
+    cycleId: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
 
     title: {
       type: String,
