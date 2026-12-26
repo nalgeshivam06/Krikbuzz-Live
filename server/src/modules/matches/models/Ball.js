@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const ballSchema = new mongoose.Schema(
@@ -7,6 +6,12 @@ const ballSchema = new mongoose.Schema(
       type: String,
       required: true,
       index: true,
+    },
+    cycleId: {
+      type: Number,
+      required: true,
+      min: 1,
+      default: 1,
     },
 
     seq: {
@@ -161,13 +166,10 @@ const ballSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // Every delivery sequence must be unique within a match.
-ballSchema.index(
-  { matchId: 1, seq: 1 },
-  { unique: true }
-);
+ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
 
 module.exports = mongoose.model("Ball", ballSchema);

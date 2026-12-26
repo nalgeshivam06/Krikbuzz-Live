@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const matchSchema = new mongoose.Schema(
@@ -13,6 +12,24 @@ const matchSchema = new mongoose.Schema(
       type: Number,
       default: 1,
       min: 1,
+    },
+    overPredictionLock: {
+      cycleId: {
+        type: Number,
+        default: null,
+      },
+      innings: {
+        type: Number,
+        default: null,
+      },
+      over: {
+        type: Number,
+        default: null,
+      },
+      lockedAt: {
+        type: Date,
+        default: null,
+      },
     },
 
     title: {
@@ -203,8 +220,14 @@ const matchSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    predictionRevision: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
-  { timestamps: true }
+
+  { timestamps: true },
 );
 
 module.exports = mongoose.model("Match", matchSchema);

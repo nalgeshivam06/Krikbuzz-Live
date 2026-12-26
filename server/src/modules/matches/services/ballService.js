@@ -1,12 +1,15 @@
-
 const mongoose = require("mongoose");
 
 const Match = require("../models/Match");
 const Ball = require("../models/Ball");
 const Prediction = require("../../predictions/models/Prediction");
-const {calculatePrediction,} = require("../../predictions/services/predictionService");
+const {
+  calculatePrediction,
+} = require("../../predictions/services/predictionService");
 const { getMatchRules } = require("../config/matchRules");
-const { scoreFanPredictions,} = require("../../predictions/services/fanPredictionService");
+const {
+  scoreFanPredictions,
+} = require("../../predictions/services/fanPredictionService");
 const {
   updateScore,
   calculateBallScore,
@@ -14,7 +17,10 @@ const {
   isInningsComplete,
 } = require("./scoringEngine");
 
-const { broadcastBall,broadcastPrediction, } = require("../websocket/wsManager");
+const {
+  broadcastBall,
+  broadcastPrediction,
+} = require("../websocket/wsManager");
 
 const {
   updatePlayerPositions,
@@ -22,10 +28,11 @@ const {
   updateBowlingFigures,
 } = require("./playerService");
 
+const { getBattingTeamKey, createInningsPlayers } = require("./inningsService");
+
 const {
-  getBattingTeamKey,
-  createInningsPlayers,
-} = require("./inningsService");
+  scoreCompletedOver,
+} = require("../../predictions/services/overPredictionService");
 
 async function addBall(matchId, ballData) {
   const session = await mongoose.startSession();
@@ -63,13 +70,12 @@ async function addBall(matchId, ballData) {
       const nextSeq = match.currentSeq + 1;
       const nextScore = updateScore(match.score, normalizedBallData);
 
-      const isFinalInnings =
-        match.currentInnings === matchRules.maxInnings;
+      const isFinalInnings = match.currentInnings === matchRules.maxInnings;
 
       const inningsCompleted = isInningsComplete(
         nextScore,
         matchRules.maxOvers,
-        isFinalInnings ? match.target : null
+        isFinalInnings ? match.target : null,
       );
 
       const currentPlayers = match.currentPlayers;
@@ -114,13 +120,13 @@ async function addBall(matchId, ballData) {
         currentPlayers,
         normalizedBallData,
         result.isLegalDelivery,
-        nextScore.legalBalls
+        nextScore.legalBalls,
       );
 
       nextPlayers.bowlingFigures = updateBowlingFigures(
         nextPlayers,
         normalizedBallData,
-        result.isLegalDelivery
+        result.isLegalDelivery,
       );
 
       // Select a new bowler after every completed over.
@@ -133,6 +139,23 @@ async function addBall(matchId, ballData) {
         nextPlayers = rotateBowler(nextPlayers, match.format);
       }
 
+      // Lock predictions for this over when its first delivery begins.
+      const currentLock = match.overPredictionLock;
+
+      if (
+        !currentLock ||
+        currentLock.cycleId !== match.cycleId ||
+        currentLock.innings !== ballData.innings ||
+        currentLock.over !== ballData.over
+      ) {
+        match.overPredictionLock = {
+          cycleId: match.cycleId,
+          innings: ballData.innings,
+          over: ballData.over,
+          lockedAt: new Date(),
+        };
+      }
+
       // 5. Create the ball record.
       const [ball] = await Ball.create(
         [
@@ -140,6 +163,7 @@ async function addBall(matchId, ballData) {
             ...normalizedBallData,
             matchId,
             seq: nextSeq,
+            cycleId: match.cycleId,
             runs: {
               batter: result.batterRuns,
               extras: result.extraRuns,
@@ -150,7 +174,7 @@ async function addBall(matchId, ballData) {
             isLegalDelivery: result.isLegalDelivery,
           },
         ],
-        { session }
+        { session },
       );
 
       // 6. Update the scoreboard.
@@ -238,7 +262,7 @@ async function addBall(matchId, ballData) {
           // Initialize players from the saved team lineups.
           match.currentPlayers = createInningsPlayers(
             match.lineups,
-            nextInnings
+            nextInnings,
           );
         }
       }
@@ -249,66 +273,81 @@ async function addBall(matchId, ballData) {
     });
 
     // Broadcast the ball only after the transaction succeeds.
-      broadcastBall(matchId, savedBall);
+    broadcastBall(matchId, savedBall);
+    // Score predictions when this over or innings closes.
+    try {
+      const result = await scoreCompletedOver(
+        matchId,
+        savedBall.innings,
+        savedBall.over,
+        savedBall.cycleId,
+      );
 
-      // Calculate and broadcast the updated prediction.
-      // Prediction failures must never affect ball processing.
-      try {
-        const updatedMatch = await Match.findOne({ matchId }).lean();
-
-        if (updatedMatch) {
-          const prediction = calculatePrediction(updatedMatch);
-
-          const savedPrediction = await Prediction.findOneAndUpdate(
-            {
-              matchId,
-              seq: updatedMatch.currentSeq,
-            },
-            {
-              $set: {
-                innings: updatedMatch.currentInnings,
-                homeWinProbability: prediction.homeWinProbability,
-                awayWinProbability: prediction.awayWinProbability,
-                predictedWinner: prediction.predictedWinner,
-                projectedScore: prediction.projectedScore,
-                modelVersion: prediction.modelVersion,
-              },
-            },
-            {
-              returnDocument: 'after',
-              upsert: true,
-              runValidators: true,
-            }
-          );
-
-          broadcastPrediction(matchId, {
-            ...prediction,
-            _id: savedPrediction._id,
-            createdAt: savedPrediction.createdAt,
-          });
-        }
-      } catch (error) {
-        console.error("Prediction update failed:", error.message);
+      if (result.scoredCount > 0) {
+        console.log(
+          `OVER PREDICTIONS: ${result.scoredCount} predictions scored`,
+        );
       }
+    } catch (error) {
+      console.error("Over prediction scoring failed:", error.message);
+    }
 
-      // Award points for fan predictions after match completion.
-      try {
-        const completedMatch = await Match.findOne({ matchId }).lean();
+    // Calculate and broadcast the updated prediction.
+    // Prediction failures must never affect ball processing.
+    try {
+      const updatedMatch = await Match.findOne({ matchId }).lean();
 
-        if (completedMatch?.status === "completed") {
-          const result = await scoreFanPredictions(matchId);
+      if (updatedMatch) {
+        const prediction = calculatePrediction(updatedMatch);
 
-          console.log(
-            `FAN PREDICTIONS: ${result.scoredCount} predictions scored`
-          );
-        }
-      } catch (error) {
-        console.error("Fan prediction scoring failed:", error.message);
+        const savedPrediction = await Prediction.findOneAndUpdate(
+          {
+            matchId,
+            seq: updatedMatch.currentSeq,
+          },
+          {
+            $set: {
+              innings: updatedMatch.currentInnings,
+              homeWinProbability: prediction.homeWinProbability,
+              awayWinProbability: prediction.awayWinProbability,
+              predictedWinner: prediction.predictedWinner,
+              projectedScore: prediction.projectedScore,
+              modelVersion: prediction.modelVersion,
+            },
+          },
+          {
+            returnDocument: "after",
+            upsert: true,
+            runValidators: true,
+          },
+        );
+
+        broadcastPrediction(matchId, {
+          ...prediction,
+          _id: savedPrediction._id,
+          createdAt: savedPrediction.createdAt,
+        });
       }
+    } catch (error) {
+      console.error("Prediction update failed:", error.message);
+    }
 
+    // Award points for fan predictions after match completion.
+    try {
+      const completedMatch = await Match.findOne({ matchId }).lean();
 
-      return savedBall;
+      if (completedMatch?.status === "completed") {
+        const result = await scoreFanPredictions(matchId);
 
+        console.log(
+          `FAN PREDICTIONS: ${result.scoredCount} predictions scored`,
+        );
+      }
+    } catch (error) {
+      console.error("Fan prediction scoring failed:", error.message);
+    }
+
+    return savedBall;
   } finally {
     await session.endSession();
   }

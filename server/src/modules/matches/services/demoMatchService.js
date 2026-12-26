@@ -1,4 +1,3 @@
-
 const Match = require("../models/Match");
 const { createInningsPlayers } = require("./inningsService");
 
@@ -13,6 +12,13 @@ async function resetLiveDemoMatch(matchId) {
     throw new Error("Live demo match not found");
   }
   match.cycleId = (match.cycleId || 1) + 1;
+
+  match.overPredictionLock = {
+    cycleId: null,
+    innings: null,
+    over: null,
+    lockedAt: null,
+  };
 
   match.status = "live";
   match.currentInnings = 1;
@@ -29,10 +35,7 @@ async function resetLiveDemoMatch(matchId) {
   match.result = null;
   match.winner = null;
 
-  match.currentPlayers = createInningsPlayers(
-    match.lineups,
-    1
-  );
+  match.currentPlayers = createInningsPlayers(match.lineups, 1);
 
   // Preserve currentSeq and historical ball records.
   await match.save();
