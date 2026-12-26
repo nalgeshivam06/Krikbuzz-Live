@@ -1,5 +1,8 @@
 const FanPrediction = require("../models/FanPrediction");
 const Match = require("../../matches/models/Match");
+const mongoose = require("mongoose");
+const User = require("../../auth/models/User");
+
 
 const POINTS_FOR_CORRECT_PREDICTION = 10;
 
@@ -50,48 +53,64 @@ async function getUserFanPrediction({ matchId, userId }) {
 }
 
 async function scoreFanPredictions(matchId) {
-  const match = await Match.findOne({ matchId }).lean();
-
-  if (!match || match.status !== "completed" || !match.result) {
-    throw new Error("Completed match result is not available");
-  }
-
-  const predictions = await FanPrediction.find({
-    matchId,
-    isScored: false,
-  });
+  const session = await mongoose.startSession();
 
   let scoredCount = 0;
 
-  for (const prediction of predictions) {
-    const isCorrect = prediction.predictedResult === match.result;
-    const points = isCorrect ? POINTS_FOR_CORRECT_PREDICTION : 0;
+  try {
+    await session.withTransaction(async () => {
+      scoredCount = 0;
 
-    const result = await FanPrediction.updateOne(
-      { _id: prediction._id, isScored: false },
-      {
-        $set: {
-          isScored: true,
-          pointsAwarded: points,
-        },
+      const match = await Match.findOne({ matchId }).session(session).lean();
+
+      if (!match || match.status !== "completed" || !match.result) {
+        throw new Error("Completed match result is not available");
       }
-    );
 
-    if (result.modifiedCount === 1) {
-      if (points > 0) {
-        const User = require("../../auth/models/User");
+      const predictions = await FanPrediction.find({
+        matchId,
+        isScored: false,
+      }).session(session);
 
-        await User.updateOne(
-          { _id: prediction.userId },
-          { $inc: { totalPoints: points } }
+      for (const prediction of predictions) {
+        const isCorrect = prediction.predictedResult === match.result;
+        const points = isCorrect ? POINTS_FOR_CORRECT_PREDICTION : 0;
+
+        const result = await FanPrediction.updateOne(
+          { _id: prediction._id, isScored: false },
+          {
+            $set: {
+              isScored: true,
+              pointsAwarded: points,
+            },
+          },
+          { session }
         );
+
+        if (result.modifiedCount === 1) {
+          if (points > 0) {
+            const userResult = await User.updateOne(
+              { _id: prediction.userId },
+              { $inc: { totalPoints: points } },
+              { session }
+            );
+
+            if (userResult.matchedCount !== 1) {
+              throw new Error(
+                `User not found for prediction ${prediction._id}`
+              );
+            }
+          }
+
+          scoredCount++;
+        }
       }
+    });
 
-      scoredCount++;
-    }
+    return { scoredCount };
+  } finally {
+    await session.endSession();
   }
-
-  return { scoredCount };
 }
 
 module.exports = {
