@@ -34,7 +34,7 @@ async function getLatestPrediction(req, res, next) {
         },
       },
       {
-        new: true,
+        returnDocument: 'after',
         upsert: true,
         runValidators: true,
       }

@@ -26,6 +26,16 @@ const matchSchema = new mongoose.Schema(
       enum: ["scheduled", "live", "completed"],
       default: "scheduled",
     },
+    result: {
+      type: String,
+      enum: ["home", "away", "tie"],
+      default: null,
+    },
+
+    winner: {
+      type: String,
+      default: null,
+    },
 
     teams: {
       home: {

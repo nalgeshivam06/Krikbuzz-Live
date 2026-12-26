@@ -6,7 +6,7 @@ const Ball = require("../models/Ball");
 const Prediction = require("../../predictions/models/Prediction");
 const {calculatePrediction,} = require("../../predictions/services/predictionService");
 const { getMatchRules } = require("../config/matchRules");
-
+const { scoreFanPredictions,} = require("../../predictions/services/fanPredictionService");
 const {
   updateScore,
   calculateBallScore,
@@ -186,6 +186,25 @@ async function addBall(matchId, ballData) {
         if (match.currentInnings >= matchRules.maxInnings) {
           // All innings are complete.
           match.status = "completed";
+
+          const homeRuns = match.inningsScores
+            .filter((item) => item.innings % 2 === 1)
+            .reduce((total, item) => total + item.runs, 0);
+
+          const awayRuns = match.inningsScores
+            .filter((item) => item.innings % 2 === 0)
+            .reduce((total, item) => total + item.runs, 0);
+
+          if (homeRuns > awayRuns) {
+            match.result = "home";
+            match.winner = match.teams.home.name;
+          } else if (awayRuns > homeRuns) {
+            match.result = "away";
+            match.winner = match.teams.away.name;
+          } else {
+            match.result = "tie";
+            match.winner = null;
+          }
         } else {
           const nextInnings = match.currentInnings + 1;
 
@@ -256,7 +275,7 @@ async function addBall(matchId, ballData) {
               },
             },
             {
-              new: true,
+              returnDocument: 'after',
               upsert: true,
               runValidators: true,
             }
@@ -271,6 +290,22 @@ async function addBall(matchId, ballData) {
       } catch (error) {
         console.error("Prediction update failed:", error.message);
       }
+
+      // Award points for fan predictions after match completion.
+      try {
+        const completedMatch = await Match.findOne({ matchId }).lean();
+
+        if (completedMatch?.status === "completed") {
+          const result = await scoreFanPredictions(matchId);
+
+          console.log(
+            `FAN PREDICTIONS: ${result.scoredCount} predictions scored`
+          );
+        }
+      } catch (error) {
+        console.error("Fan prediction scoring failed:", error.message);
+      }
+
 
       return savedBall;
 
