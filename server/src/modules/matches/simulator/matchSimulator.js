@@ -1,13 +1,16 @@
 
 const Match = require("../models/Match");
 const { addBall } = require("../services/ballService");
+const {
+  resetLiveDemoMatch,
+} = require("../services/demoMatchService");
 
 let simulatorTimer = null;
 let isGenerating = false;
 
-const DEMO_MATCH_ID = "demo";
 const BALL_INTERVAL = 3000;
 
+let activeMatchId = "demo-live";
 
 async function generateNextBall() {
   if (isGenerating) return;
@@ -16,18 +19,30 @@ async function generateNextBall() {
 
   try {
     const match = await Match.findOne({
-      matchId: DEMO_MATCH_ID,
+      matchId: activeMatchId,
     });
 
-    // if (!match || match.status !== "live") {
-    //   stopSimulator();
-    //   return;
-    // }
-    if (!match || match.status !== "live") {
+    if (!match) {
+      console.log("SIMULATOR STOP: Match not found");
+      stopSimulator();
+      return;
+    }
+
+    // Start a fresh cycle after the previous match completes.
+    if (match.status === "completed") {
+      if (activeMatchId !== "demo-live") {
+        stopSimulator();
+        return;
+      }
+
+      await resetLiveDemoMatch(activeMatchId);
+      return;
+    }
+
+    if (match.status !== "live") {
       console.log("SIMULATOR STOP REASON:", {
-        matchFound: Boolean(match),
-        status: match?.status,
-        matchId: match?.matchId,
+        status: match.status,
+        matchId: activeMatchId,
       });
 
       stopSimulator();
@@ -38,7 +53,6 @@ async function generateNextBall() {
     const players = match.currentPlayers;
 
     const outcomes = [0, 1, 1, 2, 2, 3, 4, 4, 6];
-
     const isWicket = Math.random() < 0.10;
 
     const runs = isWicket
@@ -57,15 +71,12 @@ async function generateNextBall() {
       innings: match.currentInnings,
       over: Math.floor(legalBalls / 6),
       ballInOver: (legalBalls % 6) + 1,
-
       batter: players.striker,
       bowler: players.bowler,
-
       runs: {
         batter: runs,
         completed: runs === 4 || runs === 6 ? 0 : runs,
       },
-
       extras: {
         wide: 0,
         noBall: 0,
@@ -73,14 +84,12 @@ async function generateNextBall() {
         legBye: 0,
         penalty: 0,
       },
-
       wicket: {
         isWicket,
         playerOut: isWicket ? players.striker : null,
         dismissedPlayerRole: isWicket ? "striker" : null,
         kind: wicketKind,
       },
-
       commentary: isWicket
         ? `OUT! ${players.striker} is ${wicketKind}!`
         : runs === 0
@@ -88,19 +97,11 @@ async function generateNextBall() {
           : `${runs} run${runs > 1 ? "s" : ""} scored!`,
     };
 
-    const ball = await addBall(DEMO_MATCH_ID, ballData);
+    const ball = await addBall(activeMatchId, ballData);
 
     console.log(
-      `SIMULATOR: Innings ${ball.innings}, Ball ${ball.seq} generated`
+      `SIMULATOR: ${activeMatchId} | Innings ${ball.innings}, Ball ${ball.seq} generated`
     );
-
-    const updatedMatch = await Match.findOne({
-      matchId: DEMO_MATCH_ID,
-    });
-
-    if (!updatedMatch || updatedMatch.status !== "live") {
-      stopSimulator();
-    }
   } catch (error) {
     console.error("SIMULATOR ERROR:", error.message);
   } finally {
@@ -108,14 +109,15 @@ async function generateNextBall() {
   }
 }
 
-
-function startSimulator() {
+function startSimulator(matchId = "demo-live") {
   if (simulatorTimer) {
     console.log("Simulator is already running");
     return;
   }
 
-  console.log("Demo match simulator started");
+  activeMatchId = matchId;
+
+  console.log(`Simulator started for match: ${activeMatchId}`);
 
   simulatorTimer = setInterval(
     generateNextBall,

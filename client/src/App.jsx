@@ -93,7 +93,7 @@ function App() {
     let lastSeq = 0
 
     async function refreshScoreboard() {
-      const response = await fetch('/api/matches/demo/scoreboard')
+      const response = await fetch('/api/matches/demo-live/scoreboard')
 
       if (!response.ok) {
         throw new Error('Failed to refresh scoreboard')
@@ -111,8 +111,8 @@ function App() {
     async function connectLiveMatch() {
       try {
         const [scoreboardResponse, ballsResponse] = await Promise.all([
-          fetch('/api/matches/demo/scoreboard'),
-          fetch('/api/matches/demo/balls?limit=10'),
+          fetch('/api/matches/demo-live/scoreboard'),
+          fetch('/api/matches/demo-live/balls?limit=10'),
         ])
 
         if (!scoreboardResponse.ok || !ballsResponse.ok) {
@@ -156,7 +156,7 @@ function App() {
         window.location.protocol === 'https:' ? 'wss:' : 'ws:'
 
       const wsUrl =
-        `${protocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq}`
+        `${protocol}//${window.location.host}/ws?matchId=demo-live&since=${lastSeq}`
 
       socket = new WebSocket(wsUrl)
 

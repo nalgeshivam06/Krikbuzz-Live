@@ -1,5 +1,6 @@
 
 const Match = require("../models/Match");
+const { resetLiveDemoMatch } = require("./demoMatchService");
 
 const DEMO_LINEUPS = {
   home: {
@@ -121,10 +122,52 @@ async function createDemoMatch() {
 
   return demoMatch;
 }
+// Create a separate live match for continuous simulator demonstrations
+async function createLiveDemoMatch() {
+  const existingMatch = await Match.findOne({
+    matchId: "demo-live",
+  });
 
+  if (existingMatch) {
+    console.log("Live demo match already exists");
+
+    if (existingMatch.status === "completed") {
+      console.log("Recovering completed live demo match...");
+
+      return await resetLiveDemoMatch("demo-live");
+    }
+
+    return existingMatch;
+  }
+
+  const liveMatch = await createMatch({
+    matchId: "demo-live",
+    title: "India vs Australia - Live Demo",
+    format: "T20",
+    status: "live",
+
+    teams: {
+      home: {
+        name: "India",
+        shortName: "IND",
+      },
+      away: {
+        name: "Australia",
+        shortName: "AUS",
+      },
+    },
+
+    lineups: DEMO_LINEUPS,
+  });
+
+  console.log("Live demo match created successfully");
+
+  return liveMatch;
+}
 module.exports = {
   createMatch,
   getAllMatches,
   getMatchById,
   createDemoMatch,
+  createLiveDemoMatch,
 };
