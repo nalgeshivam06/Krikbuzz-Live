@@ -96,6 +96,21 @@ function broadcastPrediction(matchId, prediction) {
     }
   }
 }
+function broadcastChatMessage(matchId, chatMessage) {
+  const clients = matchClients.get(matchId);
+  if (!clients) return;
+
+  const message = JSON.stringify({
+    type: "chat",
+    data: chatMessage,
+  });
+
+  for (const subscription of clients) {
+    if (subscription.socket.readyState === WebSocket.OPEN) {
+      subscription.socket.send(message);
+    }
+  }
+}
 
 module.exports = {
   addClient,
@@ -103,4 +118,5 @@ module.exports = {
   completeReplay,
   broadcastBall,
   broadcastPrediction,
+  broadcastChatMessage,
 };

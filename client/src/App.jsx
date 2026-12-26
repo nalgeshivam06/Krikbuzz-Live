@@ -82,6 +82,11 @@ function App() {
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
 
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatUsername, setChatUsername] = useState("Fan");
+  const [chatInput, setChatInput] = useState("");
+  const [chatError, setChatError] = useState("");
+
   useEffect(() => {
     fetch('/api/health')
       .then((response) => {
@@ -131,6 +136,25 @@ function App() {
         console.error('Prediction fetch failed:', error)
       }
     }
+    async function refreshChat() {
+      try {
+        const response = await fetch('/api/chat/demo-live')
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch chat history')
+        }
+
+        const result = await response.json()
+
+        if (!cancelled && result.success) {
+          setChatMessages(result.data)
+        }
+      } catch (error) {
+        console.error('Chat history fetch failed:', error)
+      }
+    }
+
+      refreshChat()
 
     async function connectLiveMatch() {
       try {
@@ -205,6 +229,19 @@ function App() {
           if (message.type === 'prediction') {
             setPrediction(message.data)
             console.log('LIVE PREDICTION UPDATED:', message.data)
+            return
+          }
+          if (message.type === 'chat') {
+            setChatMessages((previousMessages) => {
+              const alreadyExists = previousMessages.some(
+                (item) => item._id === message.data._id
+              )
+
+              if (alreadyExists) return previousMessages
+
+              return [...previousMessages, message.data].slice(-50)
+            })
+
             return
           }
 
@@ -303,6 +340,49 @@ function App() {
       setAiError(error.message || 'Unable to contact AI assistant.')
     } finally {
       setAiLoading(false)
+    }
+  }
+  async function handleSendChat(event) {
+    event.preventDefault()
+
+    const cleanMessage = chatInput.trim()
+    const cleanUsername = chatUsername.trim()
+
+    if (!cleanUsername || !cleanMessage) return
+
+    try {
+      setChatError("")
+
+      const response = await fetch("/api/chat/demo-live", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: cleanUsername,
+          message: cleanMessage,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(result.message || "Failed to send message")
+      }
+
+      setChatMessages((previousMessages) => {
+        const alreadyExists = previousMessages.some(
+          (item) => item._id === result.data._id
+        )
+
+        if (alreadyExists) return previousMessages
+
+        return [...previousMessages, result.data].slice(-50)
+      })
+
+      setChatInput("")
+    } catch (error) {
+      setChatError(error.message)
     }
   }
   const latestBall = recentBalls[0]
@@ -703,23 +783,47 @@ function App() {
                 <span>💬</span>
               </div>
 
-              <div className="chat-preview">
-                <div className="chat-avatar">R</div>
-                <div>
-                  <strong>Rahul</strong>
-                  <p>What a partnership! 🔥</p>
-                </div>
+              <div className="chat-messages">
+                {chatMessages.length === 0 ? (
+                  <p className="chat-note">No messages yet. Start the conversation!</p>
+                ) : (
+                  chatMessages.map((item) => (
+                    <div className="chat-preview" key={item._id}>
+                      <div className="chat-avatar">
+                        {item.username.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="chat-message-content">
+                        <strong>{item.username}</strong>
+                        <p>{item.message}</p>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
 
-              <div className="chat-preview">
-                <div className="chat-avatar second">A</div>
-                <div>
-                  <strong>Alex</strong>
-                  <p>Need a wicket now!</p>
-                </div>
-              </div>
+              <form className="chat-form" onSubmit={handleSendChat}>
+                <input
+                  type="text"
+                  placeholder="Your name"
+                  value={chatUsername}
+                  maxLength={24}
+                  onChange={(event) => setChatUsername(event.target.value)}
+                />
 
-              <p className="chat-note">Live fan chat coming soon</p>
+                <input
+                  type="text"
+                  placeholder="Share your thoughts..."
+                  value={chatInput}
+                  maxLength={300}
+                  onChange={(event) => setChatInput(event.target.value)}
+                />
+
+                <button type="submit" disabled={!chatInput.trim()}>
+                  Send
+                </button>
+              </form>
+
+              {chatError && <p className="chat-error">{chatError}</p>}
             </section>
           </aside>
         </div>
