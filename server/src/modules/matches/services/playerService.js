@@ -16,12 +16,10 @@ function updatePlayerPositions(
   const wicketKind = ball.wicket?.kind;
   const playerOut = ball.wicket?.playerOut;
 
-  // Each completed run changes the ends of the two batters.
   if (completedRuns % 2 !== 0) {
     [striker, nonStriker] = [nonStriker, striker];
   }
 
-  // On a run-out, account for crossing during the unfinished run.
   if (
     wicket &&
     wicketKind === "runOut" &&
@@ -30,7 +28,6 @@ function updatePlayerPositions(
     [striker, nonStriker] = [nonStriker, striker];
   }
 
-  // At the end of an over, the batters change ends.
   if (
     isLegalDelivery &&
     legalBallsAfterDelivery > 0 &&
@@ -39,7 +36,6 @@ function updatePlayerPositions(
     [striker, nonStriker] = [nonStriker, striker];
   }
 
-  // Replace the dismissed batter at their current end.
   if (wicket) {
     if (!playerOut) {
       throw new Error("Dismissed player is required");
@@ -68,6 +64,12 @@ function updatePlayerPositions(
   };
 }
 
+function getBowlerLegalBalls(bowlingFigures, player) {
+  return bowlingFigures
+    .filter((figure) => figure.player === player)
+    .reduce((total, figure) => total + figure.legalBalls, 0);
+}
+
 function rotateBowler(currentPlayers, format = "T20") {
   const bowlingOrder = currentPlayers.bowlingOrder ?? [];
   const bowlingFigures = currentPlayers.bowlingFigures ?? [];
@@ -86,11 +88,10 @@ function rotateBowler(currentPlayers, format = "T20") {
     const index = (nextBowlerIndex + i) % bowlingOrder.length;
     const candidate = bowlingOrder[index];
 
-    const figure = bowlingFigures.find(
-      (item) => item.player === candidate
+    const legalBallsBowled = getBowlerLegalBalls(
+      bowlingFigures,
+      candidate
     );
-
-    const legalBallsBowled = figure?.legalBalls ?? 0;
 
     const hasQuota =
       rules.maxOversPerBowler === null ||
@@ -109,32 +110,37 @@ function rotateBowler(currentPlayers, format = "T20") {
 }
 
 function updateBowlingFigures(currentPlayers, ball, isLegalDelivery) {
-  const bowlingFigures = (currentPlayers.bowlingFigures ?? []).map(
-    (figure) => ({
-      ...figure,
-    })
-  );
+  const figuresByPlayer = new Map();
+
+  for (const figure of currentPlayers.bowlingFigures ?? []) {
+    const existing = figuresByPlayer.get(figure.player);
+
+    if (existing) {
+      existing.legalBalls += figure.legalBalls;
+    } else {
+      figuresByPlayer.set(figure.player, {
+        player: figure.player,
+        legalBalls: figure.legalBalls,
+      });
+    }
+  }
 
   const bowler = ball.bowler;
 
-  let figure = bowlingFigures.find(
-    (item) => item.player === bowler
-  );
-
-  if (!figure) {
-    figure = {
+  if (!figuresByPlayer.has(bowler)) {
+    figuresByPlayer.set(bowler, {
       player: bowler,
       legalBalls: 0,
-    };
-
-    bowlingFigures.push(figure);
+    });
   }
+
+  const figure = figuresByPlayer.get(bowler);
 
   if (isLegalDelivery) {
     figure.legalBalls += 1;
   }
 
-  return bowlingFigures;
+  return Array.from(figuresByPlayer.values());
 }
 
 module.exports = {

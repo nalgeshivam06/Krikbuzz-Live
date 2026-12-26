@@ -26,6 +26,8 @@ async function resetLiveDemoMatch(matchId) {
 
   match.inningsScores = [];
   match.target = null;
+  match.result = null;
+  match.winner = null;
 
   match.currentPlayers = createInningsPlayers(
     match.lineups,
