@@ -23,7 +23,8 @@ const {
   broadcastPrediction,
 } = require("../websocket/wsManager");
 
-const { generateBallCommentary } = require("../../ai/services/geminiService");\nconst { createAndSaveInningsSummary } = require("../../ai/services/inningsSummaryService");
+const { generateBallCommentary } = require("../../ai/services/geminiService");
+const { createAndSaveInningsSummary } = require("../../ai/services/inningsSummaryService");
 
 const {
   updatePlayerPositions,
@@ -70,6 +71,8 @@ async function addBall(matchId, ballData) {
   const session = await mongoose.startSession();
 
   let savedBall;
+  let completedInnings = null;
+  let completedCycleId = null;
 
   try {
     await session.withTransaction(async () => {
@@ -223,6 +226,8 @@ async function addBall(matchId, ballData) {
 
       // 7. Handle innings completion and transitions.
       if (inningsCompleted) {
+        completedInnings = ballData.innings;
+        completedCycleId = match.cycleId;
         const battingTeamKey = getBattingTeamKey(match.currentInnings);
 
         const battingTeamName =
@@ -308,7 +313,12 @@ async function addBall(matchId, ballData) {
     broadcastBall(matchId, savedBall);
 
     // Generate and publish AI commentary asynchronously.
-    generateCommentaryInBackground(matchId, savedBall);\n\n    if (completedInnings !== null) {\n      createAndSaveInningsSummary(matchId, completedInnings, completedCycleId)\n        .catch((error) => console.error("Innings summary generation failed:", error.message));\n    }
+    generateCommentaryInBackground(matchId, savedBall);
+
+    if (completedInnings !== null) {
+      createAndSaveInningsSummary(matchId, completedInnings, completedCycleId)
+        .catch((error) => console.error("Innings summary generation failed:", error.message));
+    }
 
     // Score predictions when this over or innings closes.
     try {
