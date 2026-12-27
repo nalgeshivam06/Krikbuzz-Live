@@ -1,4 +1,4 @@
-const Match = require("../../matches/models/Match");
+﻿const Match = require("../../matches/models/Match");
 const Ball = require("../../matches/models/Ball");
 
 async function getMatchContext(matchId) {

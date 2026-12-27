@@ -16,10 +16,7 @@ app.use(cors());
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    status: "ok",
-    message: "Krikbuzz Live API is running",
-  });
+  res.status(200).json({ status: "ok" });
 });
 
 app.use("/api/matches", matchRoutes);

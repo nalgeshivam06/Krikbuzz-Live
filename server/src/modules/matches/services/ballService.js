@@ -19,8 +19,11 @@ const {
 
 const {
   broadcastBall,
+  broadcastCommentary,
   broadcastPrediction,
 } = require("../websocket/wsManager");
+
+const { generateBallCommentary } = require("../../ai/services/geminiService");
 
 const {
   updatePlayerPositions,
@@ -34,6 +37,35 @@ const {
   scoreCompletedOver,
 } = require("../../predictions/services/overPredictionService");
 
+function generateCommentaryInBackground(matchId, ball) {
+  generateBallCommentary(ball.toObject())
+    .then(async (commentary) => {
+      const updatedBall = await Ball.findOneAndUpdate(
+        {
+          matchId,
+          seq: ball.seq,
+          cycleId: ball.cycleId,
+        },
+        { $set: { commentary } },
+        { returnDocument: "after" },
+      );
+
+      if (!updatedBall) return;
+
+      broadcastCommentary(matchId, {
+        seq: updatedBall.seq,
+        commentary: updatedBall.commentary,
+      });
+
+      console.log(`AI COMMENTARY GENERATED: ${matchId} | Ball ${ball.seq}`);
+    })
+    .catch((error) => {
+      console.error(
+        `AI COMMENTARY FAILED: ${matchId} | Ball ${ball.seq}:`,
+        error.message,
+      );
+    });
+}
 async function addBall(matchId, ballData) {
   const session = await mongoose.startSession();
 
@@ -272,8 +304,12 @@ async function addBall(matchId, ballData) {
       savedBall = ball;
     });
 
-    // Broadcast the ball only after the transaction succeeds.
+    // Broadcast immediately; AI commentary must never block live scoring.
     broadcastBall(matchId, savedBall);
+
+    // Generate and publish AI commentary asynchronously.
+    generateCommentaryInBackground(matchId, savedBall);
+
     // Score predictions when this over or innings closes.
     try {
       const result = await scoreCompletedOver(

@@ -10,13 +10,12 @@ function generateToken(user) {
       role: user.role,
     },
     process.env.JWT_SECRET,
-    { expiresIn: "7d" }
+    { expiresIn: "7d" },
   );
 }
 
 async function registerUser({ username, email, password }) {
-  const cleanUsername =
-    typeof username === "string" ? username.trim() : "";
+  const cleanUsername = typeof username === "string" ? username.trim() : "";
 
   const cleanEmail =
     typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -33,7 +32,11 @@ async function registerUser({ username, email, password }) {
     throw error;
   }
 
-  if (typeof password !== "string" || password.length < 8 || password.length > 72) {
+  if (
+    typeof password !== "string" ||
+    password.length < 8 ||
+    password.length > 72
+  ) {
     const error = new Error("Password must be between 8 and 72 characters");
     error.statusCode = 400;
     throw error;
@@ -62,6 +65,7 @@ async function registerUser({ username, email, password }) {
       id: user._id,
       username: user.username,
       email: user.email,
+      role: user.role,
     },
     token: generateToken(user),
   };
@@ -90,6 +94,7 @@ async function loginUser({ email, password }) {
       id: user._id,
       username: user.username,
       email: user.email,
+      role: user.role,
     },
     token: generateToken(user),
   };

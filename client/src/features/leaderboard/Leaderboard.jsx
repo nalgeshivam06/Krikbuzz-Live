@@ -1,37 +1,51 @@
-import { useEffect, useState } from 'react'
 
-function Leaderboard() {
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+import { useEffect, useState } from "react";
+
+function Leaderboard({ matchId = "demo" }) {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+
     async function fetchLeaderboard() {
+      setLoading(true);
+      setError("");
+
       try {
-        const response = await fetch('/api/leaderboard')
-        const result = await response.json()
+        const response = await fetch(
+          `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+        );
+        const result = await response.json();
 
         if (!response.ok || !result.success) {
-          throw new Error(result.message || 'Failed to load leaderboard')
+          throw new Error(result.message || "Failed to load leaderboard");
         }
 
-        setUsers(result.data)
+        if (!cancelled) {
+          setUsers(result.data || []);
+        }
       } catch (err) {
-        setError(err.message)
+        if (!cancelled) setError(err.message);
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false);
       }
     }
 
-    fetchLeaderboard()
-  }, [])
+    fetchLeaderboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [matchId]);
 
   if (loading) {
-    return <section className="panel">Loading leaderboard...</section>
+    return <section className="panel">Loading leaderboard...</section>;
   }
 
   if (error) {
-    return <section className="panel">{error}</section>
+    return <section className="panel">{error}</section>;
   }
 
   return (
@@ -45,7 +59,7 @@ function Leaderboard() {
       </div>
 
       {users.length === 0 ? (
-        <p>No users on the leaderboard yet.</p>
+        <p>No predictions scored for this match yet.</p>
       ) : (
         <div className="table-scroll">
           <table>
@@ -56,7 +70,6 @@ function Leaderboard() {
                 <th>Points</th>
               </tr>
             </thead>
-
             <tbody>
               {users.map((user) => (
                 <tr key={user.userId}>
@@ -72,7 +85,7 @@ function Leaderboard() {
         </div>
       )}
     </section>
-  )
+  );
 }
 
-export default Leaderboard
+export default Leaderboard;

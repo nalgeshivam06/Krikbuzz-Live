@@ -1,6 +1,6 @@
-
-const Match = require("../models/Match");
+﻿const Match = require("../models/Match");
 const { resetLiveDemoMatch } = require("./demoMatchService");
+const { createInningsPlayers } = require("./inningsService");
 
 const DEMO_LINEUPS = {
   home: {
@@ -25,7 +25,6 @@ const DEMO_LINEUPS = {
       "Glenn Maxwell",
     ],
   },
-
   away: {
     battingOrder: [
       "David Warner",
@@ -51,32 +50,25 @@ const DEMO_LINEUPS = {
   },
 };
 
-// Create a new match
 async function createMatch(matchData) {
   const initialPlayers = matchData.lineups
-    ? require("./inningsService").createInningsPlayers(
-        matchData.lineups,
-        1
-      )
+    ? createInningsPlayers(matchData.lineups, 1)
     : undefined;
 
-  return await Match.create({
+  return Match.create({
     ...matchData,
     ...(initialPlayers && { currentPlayers: initialPlayers }),
   });
 }
 
-// Get all matches
 async function getAllMatches() {
-  return await Match.find().sort({ createdAt: -1 });
+  return Match.find().sort({ createdAt: -1 });
 }
 
-// Get match by public match ID
 async function getMatchById(matchId) {
-  return await Match.findOne({ matchId });
+  return Match.findOne({ matchId });
 }
 
-// Create demo match if it doesn't already exist
 async function createDemoMatch() {
   const existingMatch = await Match.findOne({ matchId: "demo" });
 
@@ -89,10 +81,19 @@ async function createDemoMatch() {
 
     if (!hasLineups) {
       existingMatch.lineups = DEMO_LINEUPS;
+      existingMatch.currentPlayers = createInningsPlayers(
+        DEMO_LINEUPS,
+        existingMatch.currentInnings || 1,
+      );
       await existingMatch.save();
       console.log("Demo match lineups initialized");
     } else {
       console.log("Demo match already exists");
+    }
+
+    if (existingMatch.status === "completed") {
+      console.log("Recovering completed demo match...");
+      return resetLiveDemoMatch("demo");
     }
 
     return existingMatch;
@@ -103,7 +104,6 @@ async function createDemoMatch() {
     title: "India vs Australia",
     format: "T20",
     status: "live",
-
     teams: {
       home: {
         name: "India",
@@ -114,60 +114,16 @@ async function createDemoMatch() {
         shortName: "AUS",
       },
     },
-
     lineups: DEMO_LINEUPS,
   });
 
   console.log("Demo match created successfully");
-
   return demoMatch;
 }
-// Create a separate live match for continuous simulator demonstrations
-async function createLiveDemoMatch() {
-  const existingMatch = await Match.findOne({
-    matchId: "demo-live",
-  });
 
-  if (existingMatch) {
-    console.log("Live demo match already exists");
-
-    if (existingMatch.status === "completed") {
-      console.log("Recovering completed live demo match...");
-
-      return await resetLiveDemoMatch("demo-live");
-    }
-
-    return existingMatch;
-  }
-
-  const liveMatch = await createMatch({
-    matchId: "demo-live",
-    title: "India vs Australia - Live Demo",
-    format: "T20",
-    status: "live",
-
-    teams: {
-      home: {
-        name: "India",
-        shortName: "IND",
-      },
-      away: {
-        name: "Australia",
-        shortName: "AUS",
-      },
-    },
-
-    lineups: DEMO_LINEUPS,
-  });
-
-  console.log("Live demo match created successfully");
-
-  return liveMatch;
-}
 module.exports = {
   createMatch,
   getAllMatches,
   getMatchById,
   createDemoMatch,
-  createLiveDemoMatch,
 };

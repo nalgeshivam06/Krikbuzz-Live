@@ -32,7 +32,7 @@ async function postMessage(req, res, next) {
       matchId: req.params.matchId,
       userId: req.user.userId,
       username: req.user.username,
-      message: req.body.message,
+      message: req.body.text ?? req.body.message,
     });
 
     broadcastChatMessage(req.params.matchId, savedMessage);

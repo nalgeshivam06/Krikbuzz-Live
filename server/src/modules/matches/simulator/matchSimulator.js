@@ -1,4 +1,4 @@
-
+﻿
 const Match = require("../models/Match");
 const { addBall } = require("../services/ballService");
 const {
@@ -10,43 +10,31 @@ let isGenerating = false;
 
 const BALL_INTERVAL = 3000;
 
-let activeMatchId = "demo-live";
+let activeMatchId = "demo";
 
-async function generateNextBall() {
-  if (isGenerating) return;
+async function generateNextBall(matchId = activeMatchId) {
+  if (isGenerating) return null;
 
   isGenerating = true;
 
   try {
-    const match = await Match.findOne({
-      matchId: activeMatchId,
-    });
+    const match = await Match.findOne({ matchId });
 
     if (!match) {
-      console.log("SIMULATOR STOP: Match not found");
-      stopSimulator();
-      return;
+      throw new Error("Match not found");
     }
 
-    // Start a fresh cycle after the previous match completes.
     if (match.status === "completed") {
-      if (activeMatchId !== "demo-live") {
-        stopSimulator();
-        return;
+      if (matchId !== "demo") {
+        throw new Error("This match has already completed");
       }
 
-      await resetLiveDemoMatch(activeMatchId);
-      return;
+      await resetLiveDemoMatch(matchId);
+      return null;
     }
 
     if (match.status !== "live") {
-      console.log("SIMULATOR STOP REASON:", {
-        status: match.status,
-        matchId: activeMatchId,
-      });
-
-      stopSimulator();
-      return;
+      throw new Error("Match is not live");
     }
 
     const legalBalls = match.score.legalBalls;
@@ -97,19 +85,22 @@ async function generateNextBall() {
           : `${runs} run${runs > 1 ? "s" : ""} scored!`,
     };
 
-    const ball = await addBall(activeMatchId, ballData);
+    const ball = await addBall(matchId, ballData);
 
     console.log(
-      `SIMULATOR: ${activeMatchId} | Innings ${ball.innings}, Ball ${ball.seq} generated`
+      `SIMULATOR: ${matchId} | Innings ${ball.innings}, Ball ${ball.seq} generated`
     );
+
+    return ball;
   } catch (error) {
     console.error("SIMULATOR ERROR:", error.message);
+    throw error;
   } finally {
     isGenerating = false;
   }
 }
 
-function startSimulator(matchId = "demo-live") {
+function startSimulator(matchId = "demo") {
   if (simulatorTimer) {
     console.log("Simulator is already running");
     return;
@@ -119,10 +110,9 @@ function startSimulator(matchId = "demo-live") {
 
   console.log(`Simulator started for match: ${activeMatchId}`);
 
-  simulatorTimer = setInterval(
-    generateNextBall,
-    BALL_INTERVAL
-  );
+  simulatorTimer = setInterval(() => {
+    generateNextBall(activeMatchId).catch(() => {});
+  }, BALL_INTERVAL);
 }
 
 function stopSimulator() {
@@ -137,4 +127,5 @@ function stopSimulator() {
 module.exports = {
   startSimulator,
   stopSimulator,
+  generateNextBall,
 };

@@ -1,15 +1,15 @@
-const Match = require("../models/Match");
+﻿const Match = require("../models/Match");
 const { createInningsPlayers } = require("./inningsService");
 
 async function resetLiveDemoMatch(matchId) {
-  if (matchId !== "demo-live") {
-    throw new Error("Reset is only allowed for demo-live");
+  if (matchId !== "demo") {
+    throw new Error("Reset is only allowed for demo");
   }
 
   const match = await Match.findOne({ matchId });
 
   if (!match) {
-    throw new Error("Live demo match not found");
+    throw new Error("Demo match not found");
   }
   match.cycleId = (match.cycleId || 1) + 1;
 
@@ -40,7 +40,7 @@ async function resetLiveDemoMatch(matchId) {
   // Preserve currentSeq and historical ball records.
   await match.save();
 
-  console.log("Live demo match reset for a new cycle");
+  console.log("Demo match reset for a new cycle");
 
   return match;
 }
@@ -48,3 +48,5 @@ async function resetLiveDemoMatch(matchId) {
 module.exports = {
   resetLiveDemoMatch,
 };
+
+

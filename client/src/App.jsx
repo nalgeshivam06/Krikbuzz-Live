@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import "./App.css";
 import Leaderboard from "./features/leaderboard/Leaderboard";
 import AuthPanel from "./features/auth/AuthPanel";
@@ -117,7 +117,7 @@ function App() {
     let lastSeq = 0;
 
     async function refreshScoreboard() {
-      const response = await fetch("/api/matches/demo-live/scoreboard");
+      const response = await fetch("/api/matches/demo/scoreboard");
 
       if (!response.ok) {
         throw new Error("Failed to refresh scoreboard");
@@ -134,7 +134,7 @@ function App() {
 
     async function refreshChat() {
       try {
-        const response = await fetch("/api/chat/demo-live");
+        const response = await fetch("/api/chat/demo");
 
         if (!response.ok) {
           throw new Error("Failed to fetch chat history");
@@ -156,9 +156,9 @@ function App() {
       try {
         const [scoreboardResponse, ballsResponse, predictionResponse] =
           await Promise.all([
-            fetch("/api/matches/demo-live/scoreboard"),
-            fetch("/api/matches/demo-live/balls?limit=10"),
-            fetch("/api/predictions/demo-live"),
+            fetch("/api/matches/demo/scoreboard"),
+            fetch("/api/matches/demo/balls?limit=10"),
+            fetch("/api/predictions/demo"),
           ]);
 
         if (
@@ -206,7 +206,7 @@ function App() {
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
 
-      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=demo-live&since=${lastSeq}`;
+      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq}`;
 
       socket = new WebSocket(wsUrl);
 
@@ -237,6 +237,17 @@ function App() {
 
               return [...previousMessages, message.data].slice(-50);
             });
+
+            return;
+          }
+          if (message.type === "commentary") {
+            setRecentBalls((previousBalls) =>
+              previousBalls.map((ball) =>
+                ball.seq === message.data.seq
+                  ? { ...ball, commentary: message.data.commentary }
+                  : ball,
+              ),
+            );
 
             return;
           }
@@ -315,7 +326,7 @@ function App() {
     setAiAnswer("");
 
     try {
-      const response = await fetch("/api/ai/demo-live/ask", {
+      const response = await fetch("/api/ai/demo/ask", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -349,7 +360,7 @@ function App() {
     try {
       setChatError("");
 
-      const response = await fetch("/api/chat/demo-live", {
+      const response = await fetch("/api/chat/demo", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -443,7 +454,7 @@ function App() {
           </div>
         </div>
         {activeTab === "Leaderboard" ? (
-          <Leaderboard />
+          <Leaderboard matchId={match?.matchId || "demo"} />
         ) : (
           <>
             <section className="scoreboard">
@@ -451,7 +462,7 @@ function App() {
                 <span className="match-tag">DEMO MATCH</span>
                 <span>
                   {match
-                    ? `${match.format} · Innings ${match.innings}`
+                    ? `${match.format} Â· Innings ${match.innings}`
                     : "Loading match..."}
                 </span>
                 <span className="match-live">
@@ -519,7 +530,7 @@ function App() {
               </div>
 
               <div className="match-situation">
-                <span className="situation-icon">🏏</span>
+                <span className="situation-icon">ðŸ</span>
                 <p>{matchResult}</p>
                 <span className="situation-rate">
                   {match?.status === "live"
@@ -570,7 +581,7 @@ function App() {
 
                     <span className="over-label">
                       {latestBall
-                        ? `OVER ${latestBall.over + 1} · BALL ${latestBall.ballInOver}`
+                        ? `OVER ${latestBall.over + 1} Â· BALL ${latestBall.ballInOver}`
                         : "NO DELIVERIES"}
                     </span>
                   </div>
@@ -609,7 +620,7 @@ function App() {
                       </strong>
                       <p>
                         {latestBall
-                          ? `${latestBall.batter} · ${latestBall.bowler}`
+                          ? `${latestBall.batter} Â· ${latestBall.bowler}`
                           : "The latest delivery commentary will appear here."}
                       </p>
                     </div>
@@ -678,7 +689,7 @@ function App() {
                       <p className="eyebrow">POWERED BY GEMINI</p>
                       <h2>Ask the Match</h2>
                     </div>
-                    <span className="ai-icon">✦</span>
+                    <span className="ai-icon">âœ¦</span>
                   </div>
 
                   <div className="ai-content">
@@ -728,7 +739,7 @@ function App() {
                       <p className="eyebrow">AI MATCH ANALYSIS</p>
                       <h2>Win Probability</h2>
                     </div>
-                    <span className="prediction-icon">🎯</span>
+                    <span className="prediction-icon">ðŸŽ¯</span>
                   </div>
 
                   {prediction ? (
@@ -780,7 +791,7 @@ function App() {
                         )}
 
                       <p className="prediction-note">
-                        Model: {prediction.modelVersion} · Updated live
+                        Model: {prediction.modelVersion} Â· Updated live
                       </p>
                     </>
                   ) : (
@@ -801,7 +812,7 @@ function App() {
                       <p className="eyebrow">COMMUNITY</p>
                       <h2>Fan Zone</h2>
                     </div>
-                    <span>💬</span>
+                    <span>ðŸ’¬</span>
                   </div>
 
                   <div className="chat-messages">
@@ -854,7 +865,7 @@ function App() {
         )}
 
         <footer className="footer">
-          <span>© 2026 Krikbuzz Live</span>
+          <span>Â© 2026 Krikbuzz Live</span>
           <span>Built for cricket fans, powered by technology.</span>
           <span>DEMO ENVIRONMENT</span>
         </footer>
@@ -863,7 +874,7 @@ function App() {
         <div className="auth-overlay">
           <div className="auth-modal">
             <button className="auth-close" onClick={() => setShowAuth(false)}>
-              ×
+              Ã—
             </button>
 
             <AuthPanel

@@ -1,4 +1,3 @@
-
 const WebSocket = require("ws");
 
 const matchClients = new Map();
@@ -35,10 +34,13 @@ function removeClient(matchId, subscription) {
 
 function sendBall(socket, ball) {
   if (socket.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({
-      type: "ball",
-      data: ball,
-    }));
+    socket.send(
+      JSON.stringify({
+        type: "ball",
+        seq: ball.seq,
+        data: ball,
+      }),
+    );
   }
 }
 
@@ -61,6 +63,25 @@ function completeReplay(subscription, historicalBalls, since) {
 
   subscription.buffer = [];
   subscription.replaying = false;
+}
+function broadcastCommentary(matchId, data) {
+  const clients = matchClients.get(matchId);
+
+  if (!clients) return;
+
+  const message = JSON.stringify({
+    type: "commentary",
+    data,
+  });
+
+  for (const subscription of clients) {
+    if (
+      !subscription.replaying &&
+      subscription.socket.readyState === WebSocket.OPEN
+    ) {
+      subscription.socket.send(message);
+    }
+  }
 }
 
 function broadcastBall(matchId, ball) {
@@ -116,6 +137,7 @@ module.exports = {
   addClient,
   removeClient,
   completeReplay,
+  broadcastCommentary,
   broadcastBall,
   broadcastPrediction,
   broadcastChatMessage,

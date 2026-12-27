@@ -1,3 +1,4 @@
+
 const jwt = require("jsonwebtoken");
 
 function authenticate(req, res, next) {
@@ -25,4 +26,16 @@ function authenticate(req, res, next) {
   }
 }
 
+function authorizeAdmin(req, res, next) {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      success: false,
+      message: "Admin access required",
+    });
+  }
+
+  next();
+}
+
 module.exports = authenticate;
+module.exports.authorizeAdmin = authorizeAdmin;

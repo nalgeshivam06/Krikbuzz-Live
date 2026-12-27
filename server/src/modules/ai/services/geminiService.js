@@ -67,7 +67,47 @@ Answer using only the supplied match context.
 
   return answer;
 }
+async function generateBallCommentary(ballData) {
+  const ai = await getAIClient();
 
+  const delivery = {
+    innings: ballData.innings,
+    over: ballData.over,
+    ballInOver: ballData.ballInOver,
+    batter: ballData.batter,
+    bowler: ballData.bowler,
+    runs: ballData.runs,
+    extras: ballData.extras,
+    wicket: ballData.wicket,
+  };
+
+  const response = await ai.models.generateContent({
+    model: MODEL,
+    contents: `
+Write one concise, engaging cricket commentary line for this delivery.
+
+Use only the supplied delivery data.
+Do not invent player actions, match situations, emotions, statistics or events.
+Do not assume a boundary or wicket unless the data confirms it.
+Return only the commentary sentence.
+
+Delivery:
+${JSON.stringify(delivery)}
+`,
+    config: {
+      temperature: 0.4,
+      maxOutputTokens: 80,
+    },
+  });
+
+  const commentary = response.text?.trim();
+
+  if (!commentary) {
+    throw new Error("Gemini returned empty ball commentary");
+  }
+
+  return commentary.replace(/^["']|["']$/g, "").trim();
+}
 async function moderateChatMessage(message) {
   const ai = await getAIClient();
 
@@ -140,5 +180,6 @@ The approved field must be a boolean.
 
 module.exports = {
   askGemini,
+  generateBallCommentary,
   moderateChatMessage,
 };
