@@ -7,7 +7,9 @@ A real-time cricket match centre with live scoring, ball-by-ball updates, AI-pow
 - **Live match centre:** scoreboard, innings, overs, run rate, target, runs required, current players, and recent deliveries.
 - **Ball-by-ball feed:** delivery events are persisted and streamed to connected clients over WebSockets.
 - **Always-live demo:** the `demo-live` match simulator generates a delivery approximately every 3 seconds and resets the demo match for another cycle after completion.
-- **AI match assistant:** ask questions about the match using Google Gemini and the server-provided match context.\n- **AI innings recap:** when an innings closes, the backend generates a concise recap with three highlights, stores it in MongoDB, and publishes it over WebSockets. If Gemini is unavailable, a deterministic data-based recap is saved instead.\n- **Horizontal WebSocket fan-out:** optional Redis Pub/Sub broadcasts ball, commentary, prediction, chat, and innings-summary events across backend instances.
+- **AI match assistant:** ask questions about the match using Google Gemini and the server-provided match context.
+- **AI innings recap:** when an innings closes, the backend generates a concise recap with three highlights, stores it in MongoDB, and publishes it over WebSockets. If Gemini is unavailable, a deterministic data-based recap is saved instead.
+- **Horizontal WebSocket fan-out:** optional Redis Pub/Sub broadcasts ball, commentary, prediction, chat, and innings-summary events across backend instances.
 - **Win probability:** view the latest match prediction and prediction history.
 - **Fan predictions:** signed-in users can predict a match result and earn points for correct predictions.
 - **Fan chat:** authenticated messages are persisted, moderated, rate-limited, and broadcast live.
@@ -81,7 +83,11 @@ Create a file named `.env` inside the `server/` directory:
 PORT=5000
 MONGO_URI=mongodb+srv://<username>:<password>@<cluster>/<database>
 JWT_SECRET=replace-with-a-long-random-secret
-GEMINI_API_KEY=your-gemini-api-key\n# Optional: enable cross-instance WebSocket event fan-out\nREDIS_URL=redis://localhost:6379\n# Set false on all but one backend instance when running multiple instances\nSIMULATOR_ENABLED=true
+GEMINI_API_KEY=your-gemini-api-key
+# Optional: enable cross-instance WebSocket event fan-out
+REDIS_URL=redis://localhost:6379
+# Set false on all but one backend instance when running multiple instances
+SIMULATOR_ENABLED=true
 ```
 
 Replace the placeholders with your own values. Do not commit `.env` or share its secrets.
@@ -134,7 +140,8 @@ All endpoints are served under `/api`.
 | Chat history | `GET /chat/:matchId` | Public |
 | Send chat message | `POST /chat/:matchId` | JWT required; rate-limited and moderated |
 | Ask the Match | `POST /ai/:matchId/ask` | Public |
-| Leaderboard | `GET /leaderboard` | Public |\n| Innings recaps | `GET /matches/:matchId/summary` | Public |
+| Leaderboard | `GET /leaderboard` | Public |
+| Innings recaps | `GET /matches/:matchId/summary` | Public |
 
 Protected endpoints expect this request header:
 
@@ -146,7 +153,9 @@ For chat, send a JSON body containing a `message` string. The authenticated user
 
 ### WebSocket
 
-When `REDIS_URL` is configured, each backend instance subscribes to the shared `krikbuzz:match-events` channel and publishes match events so clients connected to different instances receive the same updates. Use a managed Redis/Valkey service in production. For multiple backend instances, set `SIMULATOR_ENABLED=true` on exactly one instance and `false` on the others to avoid multiple demo generators.\n\nThe frontend connects to the backend WebSocket endpoint using a match ID and an optional sequence cursor:
+When `REDIS_URL` is configured, each backend instance subscribes to the shared `krikbuzz:match-events` channel and publishes match events so clients connected to different instances receive the same updates. Use a managed Redis/Valkey service in production. For multiple backend instances, set `SIMULATOR_ENABLED=true` on exactly one instance and `false` on the others to avoid multiple demo generators.
+
+The frontend connects to the backend WebSocket endpoint using a match ID and an optional sequence cursor:
 
 ```text
 ws://localhost:5000/ws?matchId=demo-live&since=0
