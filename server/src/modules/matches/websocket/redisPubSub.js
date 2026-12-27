@@ -78,6 +78,12 @@ function connectionCommands(socket, url, subscribe) {
 
 function scheduleReconnect() {
   if (!started || reconnectTimer) return;
+  const oldPublisher = publisher;
+  const oldSubscriber = subscriber;
+  publisher = null;
+  subscriber = null;
+  oldPublisher?.destroy();
+  oldSubscriber?.destroy();
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     connectRedis();
