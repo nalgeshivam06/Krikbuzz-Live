@@ -42,7 +42,6 @@ router.get("/", getMatches);
 router.get("/:id/scoreboard", getMatchScoreboard);
 router.get("/:id/balls", getMatchBalls);
 router.get("/:id/summary", getMatchSummary);
-router.get("/:id/summary", getMatchSummary);
 
 router.post(
   "/:id/predictions",
