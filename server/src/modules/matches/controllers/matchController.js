@@ -93,7 +93,7 @@ async function getMatchScoreboard(req, res, next) {
   }
 }
 
-// GET /api/matches/:id/balls
+// GET /api/matches/:id/summary\nasync function getMatchSummary(req, res, next) {\n  try {\n    const match = await getMatchById(req.params.id);\n    if (!match) throw createError("Match not found", 404);\n    return res.status(200).json({\n      success: true,\n      matchId: match.matchId,\n      summaries: match.inningsSummaries || [],\n    });\n  } catch (error) {\n    next(error);\n  }\n}\n\n// GET /api/matches/:id/balls
 async function getMatchBalls(req, res, next) {
   try {
     const { id } = req.params;
