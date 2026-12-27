@@ -1,149 +1,102 @@
 const WebSocket = require("ws");
+const { startRedisPubSub, publishMatchEvent } = require("./redisPubSub");
 
 const matchClients = new Map();
 
-function addClient(matchId, socket) {
-  if (!matchClients.has(matchId)) {
-    matchClients.set(matchId, new Set());
+function deliverLocalEvent(event) {
+  const clients = matchClients.get(event.matchId);
+  if (!clients) return;
+
+  const message = JSON.stringify({ type: event.type, data: event.data, ...(event.seq != null ? { seq: event.seq } : {}) });
+  for (const subscription of clients) {
+    if (event.type === "ball" && subscription.replaying) {
+      subscription.buffer.push(event.data);
+      continue;
+    }
+    if (event.type === "commentary" && subscription.replaying) {
+      subscription.commentaryBuffer.push(event.data);
+      continue;
+    }
+    if (!subscription.replaying && subscription.socket.readyState === WebSocket.OPEN) {
+      subscription.socket.send(message);
+    }
   }
+}
 
-  const subscription = {
-    socket,
-    replaying: true,
-    buffer: [],
-    commentaryBuffer: [],
-  };
+function publishEvent(event) {
+  deliverLocalEvent(event);
+  publishMatchEvent(event);
+}
 
+function initializeRedisEvents() {
+  return startRedisPubSub((event) => {
+    if (!event || typeof event.matchId !== "string" || typeof event.type !== "string") return;
+    deliverLocalEvent(event);
+  });
+}
+
+function addClient(matchId, socket) {
+  if (!matchClients.has(matchId)) matchClients.set(matchId, new Set());
+  const subscription = { socket, replaying: true, buffer: [], commentaryBuffer: [] };
   matchClients.get(matchId).add(subscription);
-
   socket.on("close", () => removeClient(matchId, subscription));
-
   return subscription;
 }
 
 function removeClient(matchId, subscription) {
   const clients = matchClients.get(matchId);
-
   if (!clients) return;
-
   clients.delete(subscription);
-
-  if (clients.size === 0) {
-    matchClients.delete(matchId);
-  }
+  if (clients.size === 0) matchClients.delete(matchId);
 }
 
 function sendBall(socket, ball) {
   if (socket.readyState === WebSocket.OPEN) {
-    socket.send(
-      JSON.stringify({
-        type: "ball",
-        seq: ball.seq,
-        data: ball,
-      }),
-    );
+    socket.send(JSON.stringify({ type: "ball", seq: ball.seq, data: ball }));
   }
 }
 
 function completeReplay(subscription, historicalBalls, since) {
   let lastSeq = since;
-
   for (const ball of historicalBalls) {
     sendBall(subscription.socket, ball);
     lastSeq = Math.max(lastSeq, ball.seq);
   }
-
   subscription.buffer.sort((a, b) => a.seq - b.seq);
-
   for (const ball of subscription.buffer) {
     if (ball.seq > lastSeq) {
       sendBall(subscription.socket, ball);
       lastSeq = ball.seq;
     }
   }
-
   subscription.buffer = [];
-
   for (const data of subscription.commentaryBuffer) {
     if (subscription.socket.readyState === WebSocket.OPEN) {
-      subscription.socket.send(
-        JSON.stringify({
-          type: "commentary",
-          data,
-        }),
-      );
+      subscription.socket.send(JSON.stringify({ type: "commentary", data }));
     }
   }
-
   subscription.commentaryBuffer = [];
   subscription.replaying = false;
 }
+
 function broadcastCommentary(matchId, data) {
-  const clients = matchClients.get(matchId);
-
-  if (!clients) return;
-
-  const message = JSON.stringify({
-    type: "commentary",
-    data,
-  });
-
-  for (const subscription of clients) {
-    if (subscription.replaying) {
-      subscription.commentaryBuffer.push(data);
-    } else if (subscription.socket.readyState === WebSocket.OPEN) {
-      subscription.socket.send(message);
-    }
-  }
+  publishEvent({ matchId, type: "commentary", data });
 }
 
 function broadcastBall(matchId, ball) {
-  const clients = matchClients.get(matchId);
-
-  if (!clients) return;
-
-  for (const subscription of clients) {
-    if (subscription.replaying) {
-      subscription.buffer.push(ball);
-    } else {
-      sendBall(subscription.socket, ball);
-    }
-  }
+  publishEvent({ matchId, type: "ball", seq: ball.seq, data: ball });
 }
 
 function broadcastPrediction(matchId, prediction) {
-  const clients = matchClients.get(matchId);
-
-  if (!clients) return;
-
-  const message = JSON.stringify({
-    type: "prediction",
-    data: prediction,
-  });
-
-  for (const subscription of clients) {
-    if (
-      !subscription.replaying &&
-      subscription.socket.readyState === WebSocket.OPEN
-    ) {
-      subscription.socket.send(message);
-    }
-  }
+  publishEvent({ matchId, type: "prediction", data: prediction });
 }
+
 function broadcastChatMessage(matchId, chatMessage) {
-  const clients = matchClients.get(matchId);
-  if (!clients) return;
+  publishEvent({ matchId, type: "chat", data: chatMessage });
+}
 
-  const message = JSON.stringify({
-    type: "chat",
-    data: chatMessage,
-  });
-
-  for (const subscription of clients) {
-    if (subscription.socket.readyState === WebSocket.OPEN) {
-      subscription.socket.send(message);
-    }
-  }
+function broadcastInningsSummary(matchId, summary) {
+  publishEvent({ matchId, type: "innings-summary", data: summary });
 }
 
 module.exports = {
@@ -154,4 +107,6 @@ module.exports = {
   broadcastBall,
   broadcastPrediction,
   broadcastChatMessage,
+  broadcastInningsSummary,
+  initializeRedisEvents,
 };
