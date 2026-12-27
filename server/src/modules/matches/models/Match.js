@@ -116,6 +116,24 @@ const matchSchema = new mongoose.Schema(
       default: [],
     },
 
+
+    inningsSummaries: {
+      type: [
+        {
+          innings: { type: Number, required: true },
+          cycleId: { type: Number, required: true },
+          battingTeam: { type: String, required: true },
+          score: { type: String, required: true },
+          overs: { type: String, required: true },
+          highlights: { type: [String], default: [] },
+          narrative: { type: String, default: "" },
+          generatedBy: { type: String, enum: ["gemini", "local"], default: "local" },
+          generatedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
+
     target: {
       type: Number,
       default: null,
