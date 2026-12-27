@@ -353,8 +353,6 @@ function App() {
     event.preventDefault();
 
     const cleanMessage = chatInput.trim();
-    const cleanUsername = chatUsername.trim();
-
     if (!cleanMessage) return;
     if (!currentUser) {
       setShowAuth(true);
