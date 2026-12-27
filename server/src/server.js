@@ -21,7 +21,7 @@ async function startServer() {
 
     await createDemoMatch();
 
-    startSimulator("demo");
+    if (process.env.SIMULATOR_ENABLED !== "false") {\n      startSimulator("demo");\n    } else {\n      console.log("Demo simulator disabled on this instance");\n    }
 
     server.listen(PORT, () => {
       console.log(`Krikbuzz Live server running on port ${PORT}`);
