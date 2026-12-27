@@ -95,14 +95,14 @@ async function createAndSaveInningsSummary(matchId, innings, cycleId) {
     generatedAt: new Date(),
   };
 
-  await Match.updateOne(
+  const writeResult = await Match.updateOne(
     { matchId, cycleId, inningsSummaries: { $not: { $elemMatch: { innings, cycleId } } } },
     { $push: { inningsSummaries: summary } },
   );
 
   const latest = await Match.findOne({ matchId }).lean();
   const saved = latest?.inningsSummaries?.find((item) => item.innings === innings && item.cycleId === cycleId) || summary;
-  broadcastInningsSummary(matchId, saved);
+  if (writeResult.modifiedCount > 0) broadcastInningsSummary(matchId, saved);
   return saved;
 }
 
