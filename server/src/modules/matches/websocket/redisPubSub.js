@@ -98,7 +98,7 @@ function connectRedis() {
 
   try {
     publisher = openRedisSocket(url);
-    publisher.on("connect", () => connectionCommands(publisher, url, false));
+    publisher.on(url.protocol === "rediss:" ? "secureConnect" : "connect", () => connectionCommands(publisher, url, false));
     publisher.on("data", () => {});
     publisher.on("error", (error) => console.error("Redis publisher:", error.message));
     publisher.on("close", () => {
@@ -108,7 +108,7 @@ function connectRedis() {
 
     subscriber = openRedisSocket(url);
     let pending = Buffer.alloc(0);
-    subscriber.on("connect", () => connectionCommands(subscriber, url, true));
+    subscriber.on(url.protocol === "rediss:" ? "secureConnect" : "connect", () => connectionCommands(subscriber, url, true));
     subscriber.on("data", (chunk) => {
       pending = Buffer.concat([pending, chunk]);
       while (pending.length) {
