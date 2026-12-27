@@ -495,7 +495,7 @@ function App() {
                 <span className="match-tag">DEMO MATCH</span>
                 <span>
                   {match
-                    ? `${match.format} Â· Innings ${match.innings}`
+                    ? `${match.format} \u00B7 Innings ${match.innings}`
                     : "Loading match..."}
                 </span>
                 <span className="match-live">
@@ -563,7 +563,7 @@ function App() {
               </div>
 
               <div className="match-situation">
-                <span className="situation-icon">ðŸ</span>
+                <span className="situation-icon">{'\u{1F3CF}'}</span>
                 <p>{matchResult}</p>
                 <span className="situation-rate">
                   {match?.status === "live"
@@ -614,7 +614,7 @@ function App() {
 
                     <span className="over-label">
                       {latestBall
-                        ? `OVER ${latestBall.over + 1} Â· BALL ${latestBall.ballInOver}`
+                        ? `OVER ${latestBall.over + 1} \u00B7 BALL ${latestBall.ballInOver}`
                         : "NO DELIVERIES"}
                     </span>
                   </div>
@@ -653,7 +653,7 @@ function App() {
                       </strong>
                       <p>
                         {latestBall
-                          ? `${latestBall.batter} Â· ${latestBall.bowler}`
+                          ? `${latestBall.batter} \u00B7 ${latestBall.bowler}`
                           : "The latest delivery commentary will appear here."}
                       </p>
                     </div>
@@ -742,7 +742,7 @@ function App() {
                       <p className="eyebrow">POWERED BY GEMINI</p>
                       <h2>Ask the Match</h2>
                     </div>
-                    <span className="ai-icon">âœ¦</span>
+                    <span className="ai-icon">{'\u2726'}</span>
                   </div>
 
                   <div className="ai-content">
@@ -792,7 +792,7 @@ function App() {
                       <p className="eyebrow">AI MATCH ANALYSIS</p>
                       <h2>Win Probability</h2>
                     </div>
-                    <span className="prediction-icon">ðŸŽ¯</span>
+                    <span className="prediction-icon">{'\u{1F3AF}'}</span>
                   </div>
 
                   {prediction ? (
@@ -844,7 +844,7 @@ function App() {
                         )}
 
                       <p className="prediction-note">
-                        Model: {prediction.modelVersion} Â· Updated live
+                        Model: {prediction.modelVersion} \u00B7 Updated live
                       </p>
                     </>
                   ) : (
@@ -865,7 +865,7 @@ function App() {
                       <p className="eyebrow">COMMUNITY</p>
                       <h2>Fan Zone</h2>
                     </div>
-                    <span>ðŸ’¬</span>
+                    <span>{'\u{1F4AC}'}</span>
                   </div>
 
                   <div className="chat-messages">
@@ -910,7 +910,7 @@ function App() {
         )}
 
         <footer className="footer">
-          <span>Â© 2026 Krikbuzz Live</span>
+          <span>\u00A9 2026 Krikbuzz Live</span>
           <span>Built for cricket fans, powered by technology.</span>
           <span>DEMO ENVIRONMENT</span>
         </footer>
@@ -919,7 +919,7 @@ function App() {
         <div className="auth-overlay">
           <div className="auth-modal">
             <button className="auth-close" onClick={() => setShowAuth(false)}>
-              Ã—
+              \u00D7
             </button>
 
             <AuthPanel
