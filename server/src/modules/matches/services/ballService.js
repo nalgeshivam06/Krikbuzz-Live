@@ -308,7 +308,7 @@ async function addBall(matchId, ballData) {
     broadcastBall(matchId, savedBall);
 
     // Generate and publish AI commentary asynchronously.
-    generateCommentaryInBackground(matchId, savedBall);
+    generateCommentaryInBackground(matchId, savedBall);\n\n    if (completedInnings !== null) {\n      createAndSaveInningsSummary(matchId, completedInnings, completedCycleId)\n        .catch((error) => console.error("Innings summary generation failed:", error.message));\n    }
 
     // Score predictions when this over or innings closes.
     try {
