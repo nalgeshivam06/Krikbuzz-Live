@@ -1,4 +1,3 @@
-
 const Match = require("../../matches/models/Match");
 const Ball = require("../../matches/models/Ball");
 
@@ -16,34 +15,54 @@ async function getMatchContext(matchId) {
     .limit(12)
     .lean();
 
-  const battingTeamKey =
-    match.currentInnings % 2 === 1 ? "home" : "away";
+  const currentInningsScore = match.inningsScores?.find(
+    (innings) => innings.innings === match.currentInnings,
+  );
 
-  const bowlingTeamKey =
-    battingTeamKey === "home" ? "away" : "home";
+  const inningsBattingTeam = currentInningsScore?.battingTeam;
 
-  const battingTeam = match.teams[battingTeamKey];
-  const bowlingTeam = match.teams[bowlingTeamKey];
-
-  const runsNeeded = match.target
-    ? Math.max(0, match.target - match.score.runs)
+  const battingTeamKey = inningsBattingTeam
+    ? inningsBattingTeam === match.teams.home.name ||
+      inningsBattingTeam === match.teams.home.shortName
+      ? "home"
+      : inningsBattingTeam === match.teams.away.name ||
+          inningsBattingTeam === match.teams.away.shortName
+        ? "away"
+        : null
     : null;
 
-  const ballsPerInnings =
-    match.format === "T20" ? 120 :
-    match.format === "ODI" ? 300 :
-    null;
+  const resolvedBattingTeamKey =
+    battingTeamKey || (match.currentInnings % 2 === 1 ? "home" : "away");
 
-  const ballsRemaining =
-    ballsPerInnings !== null
-      ? Math.max(0, ballsPerInnings - match.score.legalBalls)
+  const bowlingTeamKey = resolvedBattingTeamKey === "home" ? "away" : "home";
+
+  const battingTeam = match.teams[resolvedBattingTeamKey];
+  const bowlingTeam = match.teams[bowlingTeamKey];
+
+  const runsNeeded =
+    match.status === "live" &&
+    match.target !== null &&
+    match.target !== undefined
+      ? Math.max(0, match.target - match.score.runs)
       : null;
 
+  const ballsPerInnings =
+    match.format === "T20" ? 120 : match.format === "ODI" ? 300 : null;
+
+  const ballsRemaining =
+    match.status === "live" && ballsPerInnings !== null
+      ? Math.max(0, ballsPerInnings - match.score.legalBalls)
+      : null;
   return {
     matchId: match.matchId,
     title: match.title,
     format: match.format,
     status: match.status,
+
+    // Confirmed match outcome, if available.
+    result: match.result,
+    winner: match.winner,
+
     innings: match.currentInnings,
 
     teams: {
@@ -68,11 +87,14 @@ async function getMatchContext(matchId) {
 
     inningsScores: match.inningsScores,
 
-    currentPlayers: {
-      striker: match.currentPlayers?.striker,
-      nonStriker: match.currentPlayers?.nonStriker,
-      bowler: match.currentPlayers?.bowler,
-    },
+    currentPlayers:
+      match.status === "completed"
+        ? null
+        : {
+            striker: match.currentPlayers?.striker,
+            nonStriker: match.currentPlayers?.nonStriker,
+            bowler: match.currentPlayers?.bowler,
+          },
 
     recentDeliveries: recentBalls.reverse().map((ball) => ({
       over: ball.over,
