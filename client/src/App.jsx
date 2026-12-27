@@ -74,7 +74,8 @@ function App() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [apiStatus, setApiStatus] = useState("Checking");
   const [match, setMatch] = useState(null);
-  const [recentBalls, setRecentBalls] = useState([]);\n  const [inningsSummaries, setInningsSummaries] = useState([]);
+  const [recentBalls, setRecentBalls] = useState([]);
+  const [inningsSummaries, setInningsSummaries] = useState([]);
   const [prediction, setPrediction] = useState(null);
   const [, setConnectionStatus] = useState("Connecting");
 
@@ -166,13 +167,15 @@ function App() {
           await Promise.all([
             fetch("/api/matches/demo/scoreboard"),
             fetch("/api/matches/demo/balls?limit=10"),
-            fetch("/api/predictions/demo"),\n            fetch("/api/matches/demo/summary"),
+            fetch("/api/predictions/demo"),
+            fetch("/api/matches/demo/summary"),
           ]);
 
         if (
           !scoreboardResponse.ok ||
           !ballsResponse.ok ||
-          !predictionResponse.ok
+          !predictionResponse.ok ||
+          !summaryResponse.ok
         ) {
           throw new Error("Failed to fetch match data");
         }
@@ -180,7 +183,8 @@ function App() {
         const scoreboardData = await scoreboardResponse.json();
         const ballsData = await ballsResponse.json();
 
-        const predictionData = await predictionResponse.json();\n        const summaryData = await summaryResponse.json();
+        const predictionData = await predictionResponse.json();
+        const summaryData = await summaryResponse.json();
 
         if (cancelled) return;
 
@@ -188,7 +192,8 @@ function App() {
 
         setMatch(initialMatch);
 
-        setPrediction(predictionData.data);\n        setInningsSummaries(summaryData.summaries || []);
+        setPrediction(predictionData.data);
+        setInningsSummaries(summaryData.summaries || []);
 
         setRecentBalls([...ballsData.balls].reverse());
 
@@ -230,7 +235,15 @@ function App() {
         try {
           const message = JSON.parse(event.data);
 
-          if (message.type === "innings-summary") {\n            setInningsSummaries((previous) => {\n              const next = previous.filter((item) => !(item.innings === message.data.innings && item.cycleId === message.data.cycleId));\n              return [...next, message.data];\n            });\n            return;\n          }\n\n          if (message.type === "prediction") {
+          if (message.type === "innings-summary") {
+            setInningsSummaries((previous) => {
+              const next = previous.filter((item) => !(item.innings === message.data.innings && item.cycleId === message.data.cycleId));
+              return [...next, message.data];
+            });
+            return;
+          }
+
+          if (message.type === "prediction") {
             setPrediction(message.data);
             console.log("LIVE PREDICTION UPDATED:", message.data);
             return;
@@ -704,6 +717,26 @@ function App() {
               </div>
 
               <aside className="side-column">
+                {inningsSummaries.length > 0 && (
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <div>
+                        <p className="eyebrow">AI MATCH RECAP</p>
+                        <h2>Innings Highlights</h2>
+                      </div>
+                      <span className="small-tag">INNINGS {inningsSummaries[inningsSummaries.length - 1].innings}</span>
+                    </div>
+                    <p>{inningsSummaries[inningsSummaries.length - 1].narrative}</p>
+                    <ul>
+                      {inningsSummaries[inningsSummaries.length - 1].highlights.map((highlight, index) => (
+                        <li key={index}>{highlight}</li>
+                      ))}
+                    </ul>
+                    <span className="ai-footnote">
+                      Summary source: {inningsSummaries[inningsSummaries.length - 1].generatedBy === "gemini" ? "Gemini" : "verified match-data fallback"}
+                    </span>
+                  </section>
+                )}
                 <section className="panel ai-panel">
                   <div className="panel-heading">
                     <div>
