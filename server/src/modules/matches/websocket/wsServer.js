@@ -13,7 +13,6 @@ const { getMatchById } = require("../services/matchService");
 
 function initializeWebSocket(server) {
   initializeRedisEvents();
-  initializeRedisEvents();
   const wss = new WebSocket.Server({
     server,
     path: "/ws",
