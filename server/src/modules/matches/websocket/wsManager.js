@@ -11,6 +11,7 @@ function addClient(matchId, socket) {
     socket,
     replaying: true,
     buffer: [],
+    commentaryBuffer: [],
   };
 
   matchClients.get(matchId).add(subscription);
@@ -62,6 +63,19 @@ function completeReplay(subscription, historicalBalls, since) {
   }
 
   subscription.buffer = [];
+
+  for (const data of subscription.commentaryBuffer) {
+    if (subscription.socket.readyState === WebSocket.OPEN) {
+      subscription.socket.send(
+        JSON.stringify({
+          type: "commentary",
+          data,
+        }),
+      );
+    }
+  }
+
+  subscription.commentaryBuffer = [];
   subscription.replaying = false;
 }
 function broadcastCommentary(matchId, data) {
@@ -75,10 +89,9 @@ function broadcastCommentary(matchId, data) {
   });
 
   for (const subscription of clients) {
-    if (
-      !subscription.replaying &&
-      subscription.socket.readyState === WebSocket.OPEN
-    ) {
+    if (subscription.replaying) {
+      subscription.commentaryBuffer.push(data);
+    } else if (subscription.socket.readyState === WebSocket.OPEN) {
       subscription.socket.send(message);
     }
   }

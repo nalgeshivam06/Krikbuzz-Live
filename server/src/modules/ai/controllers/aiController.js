@@ -1,10 +1,6 @@
-const {
-  getMatchContext,
-} = require("../services/matchContextService");
+const { getMatchContext } = require("../services/matchContextService");
 
-const {
-  askGemini,
-} = require("../services/geminiService");
+const { askGemini } = require("../services/geminiService");
 
 async function askMatch(req, res, next) {
   try {
@@ -24,13 +20,13 @@ async function askMatch(req, res, next) {
 
     const matchContext = await getMatchContext(matchId);
 
-    const answer = await askGemini(
-      question.trim(),
-      matchContext
-    );
+    const answer = await askGemini(question.trim(), matchContext);
 
     return res.status(200).json({
       success: true,
+      matchId,
+      question: question.trim(),
+      answer,
       data: {
         matchId,
         question: question.trim(),
