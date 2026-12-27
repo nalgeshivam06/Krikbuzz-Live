@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { apiUrl } from "../../config/api";
 
 function Leaderboard({ matchId = "demo" }) {
   const [users, setUsers] = useState([]);
@@ -15,7 +16,7 @@ function Leaderboard({ matchId = "demo" }) {
 
       try {
         const response = await fetch(
-          `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+          apiUrl(`/api/matches/${encodeURIComponent(matchId)}/leaderboard`)
         );
         const result = await response.json();
 
