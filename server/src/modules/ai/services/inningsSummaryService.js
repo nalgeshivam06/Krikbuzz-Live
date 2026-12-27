@@ -60,8 +60,7 @@ function buildInningsFacts(balls) {
 async function createAndSaveInningsSummary(matchId, innings, cycleId) {
   const existing = await Match.findOne({
     matchId,
-    "inningsSummaries.innings": innings,
-    "inningsSummaries.cycleId": cycleId,
+    inningsSummaries: { $elemMatch: { innings, cycleId } },
   }).lean();
   if (existing) {
     return existing.inningsSummaries.find((item) => item.innings === innings && item.cycleId === cycleId);
