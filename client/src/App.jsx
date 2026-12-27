@@ -110,7 +110,7 @@ function App() {
   }
 
   useEffect(() => {
-    fetch(apiUrl("/api/health")
+    fetch(apiUrl("/api/health"))
       .then((response) => {
         if (!response.ok) throw new Error("API unavailable");
         return response.json();
@@ -127,7 +127,7 @@ function App() {
     let lastSeq = 0;
 
     async function refreshScoreboard() {
-      const response = await fetch(apiUrl("/api/matches/demo/scoreboard");
+      const response = await fetch(apiUrl("/api/matches/demo/scoreboard"));
 
       if (!response.ok) {
         throw new Error("Failed to refresh scoreboard");
@@ -144,7 +144,7 @@ function App() {
 
     async function refreshChat() {
       try {
-        const response = await fetch(apiUrl("/api/chat/demo");
+        const response = await fetch(apiUrl("/api/chat/demo"));
 
         if (!response.ok) {
           throw new Error("Failed to fetch chat history");
@@ -166,10 +166,10 @@ function App() {
       try {
         const [scoreboardResponse, ballsResponse, predictionResponse, summaryResponse] =
           await Promise.all([
-            fetch(apiUrl("/api/matches/demo/scoreboard"),
-            fetch(apiUrl("/api/matches/demo/balls?limit=10"),
-            fetch(apiUrl("/api/predictions/demo"),
-            fetch(apiUrl("/api/matches/demo/summary"),
+            fetch(apiUrl("/api/matches/demo/scoreboard")),
+            fetch(apiUrl("/api/matches/demo/balls?limit=10")),
+            fetch(apiUrl("/api/predictions/demo")),
+            fetch(apiUrl("/api/matches/demo/summary")),
           ]);
 
         if (
@@ -346,7 +346,7 @@ function App() {
     setAiAnswer("");
 
     try {
-      const response = await fetch(apiUrl("/api/matches/demo/ask", {
+      const response = await fetch(apiUrl("/api/matches/demo/ask"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -383,7 +383,7 @@ function App() {
     try {
       setChatError("");
 
-      const response = await fetch(apiUrl("/api/matches/demo/chat", {
+      const response = await fetch(apiUrl("/api/matches/demo/chat"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
