@@ -267,6 +267,7 @@ async function generateInningsSummary(inningsData) {
 
 module.exports = {
   askGemini,
+  generateInningsSummary,
   generateBallCommentary,
   moderateChatMessage,
 };
