@@ -4,6 +4,7 @@ import Leaderboard from "./features/leaderboard/Leaderboard";
 import AuthPanel from "./features/auth/AuthPanel";
 import FanPrediction from "./features/fan-predictions/FanPrediction";
 import { apiUrl, websocketUrl } from "./config/api";
+import brandLogo from "./brandLogo.js";
 
 function getBallResult(ball) {
   if (ball.wicket?.isWicket) return "W";
@@ -429,12 +430,8 @@ function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <a href="/" className="brand">
-          <span className="brand-icon">K</span>
-          <span>
-            KRIK<span className="brand-green">BUZZ</span>
-          </span>
-          <span className="brand-live">LIVE</span>
+        <a href="/" className="brand" aria-label="Krikbuzz Live home">
+          <img src={brandLogo} alt="Krikbuzz Live" className="brand-logo" />
         </a>
 
         <nav className="main-nav">
