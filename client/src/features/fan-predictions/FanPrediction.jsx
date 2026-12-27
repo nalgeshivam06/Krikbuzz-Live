@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { apiUrl } from '../../config/api'
 
 const BUCKETS = [
   { value: '0-5', label: '0–5 runs', hint: 'A low-scoring over' },
@@ -40,7 +41,7 @@ function FanPrediction({ match, currentUser, onRequireAuth }) {
     setError('')
 
     try {
-      const response = await fetch(`/api/matches/${match.matchId}/predictions`, {
+      const response = await fetch(apiUrl(`/api/matches/${match.matchId}/predictions`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
