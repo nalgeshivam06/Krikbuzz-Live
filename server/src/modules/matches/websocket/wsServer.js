@@ -5,12 +5,15 @@ const {
   addClient,
   removeClient,
   completeReplay,
+  initializeRedisEvents,
 } = require("./wsManager");
 
 const { getBalls } = require("../services/ballService");
 const { getMatchById } = require("../services/matchService");
 
-function initializeWebSocket(server) {\n  initializeRedisEvents();
+function initializeWebSocket(server) {
+  initializeRedisEvents();
+  initializeRedisEvents();
   const wss = new WebSocket.Server({
     server,
     path: "/ws",
