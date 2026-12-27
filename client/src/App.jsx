@@ -85,7 +85,6 @@ function App() {
   const [aiError, setAiError] = useState("");
 
   const [chatMessages, setChatMessages] = useState([]);
-  const [chatUsername, setChatUsername] = useState("Fan");
   const [chatInput, setChatInput] = useState("");
   const [chatError, setChatError] = useState("");
 
@@ -98,6 +97,15 @@ function App() {
   });
 
   const [showAuth, setShowAuth] = useState(false);
+
+  function handleSignOut() {
+    localStorage.removeItem("krikbuzz_token");
+    localStorage.removeItem("krikbuzz_user");
+    setCurrentUser(null);
+    setShowAuth(false);
+    setChatInput("");
+    setChatError("");
+  }
 
   useEffect(() => {
     fetch("/api/health")
@@ -434,9 +442,20 @@ function App() {
             <span className="status-dot" />
             API {apiStatus}
           </span>
-          <button className="login-button" onClick={() => setShowAuth(true)}>
-            {currentUser ? currentUser.username : "Sign in"}
-          </button>
+          {currentUser ? (
+            <>
+              <span className="signed-in-user">
+                {currentUser.username || currentUser.name || "Fan"}
+              </span>
+              <button className="login-button" onClick={handleSignOut}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <button className="login-button" onClick={() => setShowAuth(true)}>
+              Sign in
+            </button>
+          )}
         </div>
       </header>
 
@@ -838,14 +857,6 @@ function App() {
                   </div>
 
                   <form className="chat-form" onSubmit={handleSendChat}>
-                    <input
-                      type="text"
-                      placeholder="Your name"
-                      value={chatUsername}
-                      maxLength={24}
-                      onChange={(event) => setChatUsername(event.target.value)}
-                    />
-
                     <input
                       type="text"
                       placeholder="Share your thoughts..."
