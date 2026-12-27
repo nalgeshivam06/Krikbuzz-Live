@@ -20,6 +20,7 @@ const {
   getMatch,
   getMatchScoreboard,
   getMatchBalls,
+  getMatchSummary,
 } = require("./controllers/matchController");
 
 const authenticate = require("../auth/middleware/authMiddleware");
@@ -39,7 +40,9 @@ const router = express.Router();
 
 router.get("/", getMatches);
 router.get("/:id/scoreboard", getMatchScoreboard);
-router.get("/:id/balls", getMatchBalls);\nrouter.get("/:id/summary", getMatchSummary);
+router.get("/:id/balls", getMatchBalls);
+router.get("/:id/summary", getMatchSummary);
+router.get("/:id/summary", getMatchSummary);
 
 router.post(
   "/:id/predictions",
