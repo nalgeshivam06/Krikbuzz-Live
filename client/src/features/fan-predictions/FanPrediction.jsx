@@ -1,162 +1,102 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
+
+const BUCKETS = [
+  { value: '0-5', label: '0–5 runs', hint: 'A low-scoring over' },
+  { value: '6-10', label: '6–10 runs', hint: 'A steady over' },
+  { value: '11+', label: '11+ runs', hint: 'A big over' },
+]
 
 function FanPrediction({ match, currentUser, onRequireAuth }) {
   const [selected, setSelected] = useState('')
   const [loading, setLoading] = useState(false)
-  const [checking, setChecking] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const innings = match?.currentInnings ?? match?.innings ?? 1
+  const legalBalls = match?.score?.legalBalls ?? 0
+  const over = Math.floor(legalBalls / 6)
+  const overLabel = over + 1
+  const isLive = match?.status === 'live'
 
-  useEffect(() => {
-    let cancelled = false
+  const lockExplanation = useMemo(() => {
+    if (!isLive) return 'Predictions are available while the match is live.'
+    return `Predict the total runs scored in over ${overLabel} before its first delivery.`
+  }, [isLive, overLabel])
 
-    async function fetchMyPrediction() {
-      setSelected('')
-      setMessage('')
-      setError('')
-
-      if (!currentUser || !match?.matchId) return
-
-      setChecking(true)
-
-      try {
-        const response = await fetch(
-          `/api/predictions/${match.matchId}/fan`,
-          {
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem('krikbuzz_token')}`,
-            },
-          },
-        )
-
-        const data = await response.json()
-
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || 'Could not fetch your prediction')
-        }
-
-        if (!cancelled && data.data) {
-          setSelected(data.data.predictedResult)
-          setMessage('Your prediction is already saved!')
-        }
-      } catch (err) {
-        if (!cancelled) setError(err.message)
-      } finally {
-        if (!cancelled) setChecking(false)
-      }
-    }
-
-    fetchMyPrediction()
-
-    return () => {
-      cancelled = true
-    }
-  }, [currentUser, match?.matchId])
-
-  if (!match) return null
-
-  const homeTeam =
-    match.innings % 2 === 1 ? match.battingTeam : match.bowlingTeam
-
-  const awayTeam =
-    match.innings % 2 === 1 ? match.bowlingTeam : match.battingTeam
-
-  async function submitPrediction(result) {
+  async function submitPrediction(bucket) {
     if (!currentUser) {
-      onRequireAuth()
+      onRequireAuth?.()
       return
     }
 
-    setSelected(result)
+    setSelected(bucket)
     setLoading(true)
     setMessage('')
     setError('')
 
     try {
-      const response = await fetch(`/api/predictions/${match.matchId}/fan`, {
+      const response = await fetch(`/api/matches/${match.matchId}/predictions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${localStorage.getItem('krikbuzz_token')}`,
         },
-        body: JSON.stringify({ predictedResult: result }),
+        body: JSON.stringify({ innings, over, bucket }),
       })
-
       const data = await response.json()
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Could not submit prediction')
+        throw new Error(data.message || 'Could not submit your prediction')
       }
 
-      setMessage('Your prediction has been submitted successfully!')
+      setMessage(`Prediction saved for over ${overLabel}. Exact bucket: 10 points; adjacent bucket: 3 points.`)
     } catch (err) {
-      setError(err.message)
       setSelected('')
+      setError(err.message || 'Could not submit your prediction')
     } finally {
       setLoading(false)
     }
   }
 
-  const predictionLocked =
-    loading || checking || Boolean(selected) || match.status === 'completed'
+  if (!match) return null
 
   return (
     <section className="panel fan-prediction-panel">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">PREDICT & WIN</p>
-          <h2>Who Will Win?</h2>
+          <h2>Over-by-Over Prediction</h2>
         </div>
-        <span>🏏</span>
+        <span aria-hidden="true">🏏</span>
       </div>
 
-      <p>Make your match prediction and earn 10 points for a correct answer.</p>
+      <p>{lockExplanation}</p>
+      <p className="prediction-note">
+        Innings {innings} · Over {overLabel} · Choose the total runs for this over.
+      </p>
 
       <div className="fan-prediction-options">
-        <button
-          type="button"
-          disabled={predictionLocked}
-          onClick={() => submitPrediction('home')}
-        >
-          {homeTeam?.shortName || 'Home'}
-        </button>
-
-        <button
-          type="button"
-          disabled={predictionLocked}
-          onClick={() => submitPrediction('away')}
-        >
-          {awayTeam?.shortName || 'Away'}
-        </button>
-
-        <button
-          type="button"
-          disabled={predictionLocked}
-          onClick={() => submitPrediction('tie')}
-        >
-          Tie
-        </button>
+        {BUCKETS.map((bucket) => (
+          <button
+            key={bucket.value}
+            type="button"
+            disabled={!currentUser || !isLive || loading || Boolean(selected)}
+            aria-pressed={selected === bucket.value}
+            onClick={() => submitPrediction(bucket.value)}
+          >
+            <strong>{bucket.label}</strong>
+            <small>{bucket.hint}</small>
+          </button>
+        ))}
       </div>
 
-      {checking && <p>Checking your saved prediction...</p>}
-      {loading && <p>Submitting your prediction...</p>}
-
-      {selected && (
-        <p className="prediction-success">
-          Your selection: {
-            selected === 'home'
-              ? homeTeam?.name
-              : selected === 'away'
-                ? awayTeam?.name
-                : 'Tie'
-          }
-        </p>
+      {loading && <p role="status">Submitting your prediction...</p>}
+      {message && <p className="prediction-success" role="status">{message}</p>}
+      {error && <p className="ai-error" role="alert">{error}</p>}
+      {!currentUser && <p>Sign in to predict this over.</p>}
+      {isLive && selected && !loading && (
+        <p className="prediction-note">Your selection: {selected}</p>
       )}
-
-      {message && <p className="prediction-success">{message}</p>}
-      {error && <p className="ai-error">{error}</p>}
-
-      {!currentUser && <p>Sign in to submit your prediction.</p>}
+      {!isLive && <p className="prediction-note">This match is not currently accepting predictions.</p>}
     </section>
   )
 }
