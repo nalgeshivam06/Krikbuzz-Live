@@ -211,6 +211,60 @@ Return JSON: {"approved":true,"reason":"short explanation"}
   }
 }
 
+
+function localInningsSummary(facts) {
+  const highlights = [];
+  const topBatter = facts.topBatters?.[0];
+  const topBowler = facts.topBowlers?.[0];
+  highlights.push(topBatter
+    ? `${topBatter.name} top-scored with ${topBatter.runs} runs from ${topBatter.balls} legal balls.`
+    : `The innings finished on ${facts.totalRuns}/${facts.wickets}.`);
+  highlights.push(topBowler && topBowler.wickets > 0
+    ? `${topBowler.name} led the bowling with ${topBowler.wickets} wicket(s).`
+    : `${facts.boundaries} boundary(ies) were scored during the innings.`);
+  const moment = facts.keyMoments?.[facts.keyMoments.length - 1];
+  highlights.push(moment
+    ? (moment.wicket
+      ? `Key moment: ${moment.batter} was dismissed by ${moment.bowler}.`
+      : `Key moment: ${moment.batter} struck a ${moment.runs}-run boundary.`)
+    : `The innings covered ${facts.legalBalls} legal deliveries.`);
+  return {
+    narrative: `The innings closed at ${facts.totalRuns}/${facts.wickets} from ${facts.legalBalls} legal balls, with ${facts.boundaries} boundary(ies).`,
+    highlights,
+    generatedBy: "local",
+  };
+}
+
+async function generateInningsSummary(inningsData) {
+  try {
+    const response = await generateWithGemini((ai) =>
+      ai.models.generateContent({
+        model: MODEL,
+        contents: `Create a concise cricket innings recap using only this verified innings data. Return JSON with a short narrative string and exactly three short highlights strings. Do not invent facts or events. Data: ${JSON.stringify(inningsData)}`,
+        config: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          maxOutputTokens: 350,
+        },
+      }),
+    );
+    const parsed = JSON.parse(response.text?.trim() || "{}");
+    if (typeof parsed.narrative !== "string" || !Array.isArray(parsed.highlights) || parsed.highlights.length !== 3) {
+      throw new Error("Gemini returned an invalid innings summary");
+    }
+    return {
+      narrative: parsed.narrative,
+      highlights: parsed.highlights.map((item) => String(item)),
+      generatedBy: "gemini",
+    };
+  } catch (error) {
+    if (!isGeminiUnavailable(error) && Date.now() >= geminiDisabledUntil) {
+      console.error("Gemini innings summary unavailable:", error.message);
+    }
+    return localInningsSummary(inningsData);
+  }
+}
+
 module.exports = {
   askGemini,
   generateBallCommentary,
