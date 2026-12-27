@@ -96,7 +96,7 @@ async function createAndSaveInningsSummary(matchId, innings, cycleId) {
   };
 
   const writeResult = await Match.updateOne(
-    { matchId, cycleId, inningsSummaries: { $not: { $elemMatch: { innings, cycleId } } } },
+    { matchId, inningsSummaries: { $not: { $elemMatch: { innings, cycleId } } } },
     { $push: { inningsSummaries: summary } },
   );
 
