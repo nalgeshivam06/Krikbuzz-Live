@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import "./App.css";
 import Leaderboard from "./features/leaderboard/Leaderboard";
 import AuthPanel from "./features/auth/AuthPanel";
-import FanPrediction from './features/fan-predictions/FanPrediction'
+import FanPrediction from "./features/fan-predictions/FanPrediction";
 
 function getBallResult(ball) {
   if (ball.wicket?.isWicket) return "W";
@@ -76,7 +76,7 @@ function App() {
   const [match, setMatch] = useState(null);
   const [recentBalls, setRecentBalls] = useState([]);
   const [prediction, setPrediction] = useState(null);
-  const [connectionStatus, setConnectionStatus] = useState("Connecting");
+  const [, setConnectionStatus] = useState("Connecting");
 
   // Ask the Match
   const [question, setQuestion] = useState("");
@@ -131,23 +131,7 @@ function App() {
 
       return data.scoreboard;
     }
-    async function refreshPrediction() {
-      try {
-        const response = await fetch("/api/predictions/demo-live");
 
-        if (!response.ok) {
-          throw new Error("Failed to fetch prediction");
-        }
-
-        const result = await response.json();
-
-        if (!cancelled) {
-          setPrediction(result.data);
-        }
-      } catch (error) {
-        console.error("Prediction fetch failed:", error);
-      }
-    }
     async function refreshChat() {
       try {
         const response = await fetch("/api/chat/demo-live");
@@ -369,6 +353,7 @@ function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("krikbuzz_token")}`,
         },
         body: JSON.stringify({
           username: cleanUsername,
