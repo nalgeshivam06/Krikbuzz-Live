@@ -10,7 +10,7 @@ const {
 const { getBalls } = require("../services/ballService");
 const { getMatchById } = require("../services/matchService");
 
-function initializeWebSocket(server) {
+function initializeWebSocket(server) {\n  initializeRedisEvents();
   const wss = new WebSocket.Server({
     server,
     path: "/ws",
