@@ -1,7 +1,9 @@
 const net = require("node:net");
 const tls = require("node:tls");
+const { randomUUID } = require("node:crypto");
 
 const CHANNEL = "krikbuzz:match-events";
+const INSTANCE_ID = randomUUID();
 let publisher = null;
 let subscriber = null;
 let reconnectTimer = null;
@@ -116,7 +118,8 @@ function connectRedis() {
         const message = parsed.value;
         if (Array.isArray(message) && message[0] === "message") {
           try {
-            messageHandler?.(JSON.parse(message[2]));
+            const event = JSON.parse(message[2]);
+            if (event.origin !== INSTANCE_ID) messageHandler?.(event);
           } catch (error) {
             console.error("Invalid Redis match event:", error.message);
           }
@@ -148,7 +151,7 @@ function startRedisPubSub(onMessage) {
 
 function publishMatchEvent(event) {
   if (publisher && !publisher.destroyed && publisher.writable) {
-    publisher.write(encodeCommand(["PUBLISH", CHANNEL, JSON.stringify(event)]));
+    publisher.write(encodeCommand(["PUBLISH", CHANNEL, JSON.stringify({ ...event, origin: INSTANCE_ID })]));
   }
 }
 
