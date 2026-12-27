@@ -109,21 +109,6 @@ async function getMatchSummary(req, res, next) {
 }
 
 
- // GET /api/matches/:id/summary
-async function getMatchSummary(req, res, next) {
-  try {
-    const match = await getMatchById(req.params.id);
-    if (!match) throw createError("Match not found", 404);
-    return res.status(200).json({
-      success: true,
-      matchId: match.matchId,
-      summaries: match.inningsSummaries || [],
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
 // GET /api/matches/:id/balls
 async function getMatchBalls(req, res, next) {
   try {
