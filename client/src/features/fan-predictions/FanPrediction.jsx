@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const BUCKETS = [
   { value: '0-5', label: '0–5 runs', hint: 'A low-scoring over' },
@@ -16,6 +16,12 @@ function FanPrediction({ match, currentUser, onRequireAuth }) {
   const over = Math.floor(legalBalls / 6)
   const overLabel = over + 1
   const isLive = match?.status === 'live'
+
+  useEffect(() => {
+    setSelected('')
+    setMessage('')
+    setError('')
+  }, [innings, over])
 
   const lockExplanation = useMemo(() => {
     if (!isLive) return 'Predictions are available while the match is live.'
