@@ -23,7 +23,7 @@ const {
   broadcastPrediction,
 } = require("../websocket/wsManager");
 
-const { generateBallCommentary } = require("../../ai/services/geminiService");
+const { generateBallCommentary } = require("../../ai/services/geminiService");\nconst { createAndSaveInningsSummary } = require("../../ai/services/inningsSummaryService");
 
 const {
   updatePlayerPositions,
