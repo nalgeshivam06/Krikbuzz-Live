@@ -74,7 +74,7 @@ function App() {
   const [activeTab, setActiveTab] = useState("Overview");
   const [apiStatus, setApiStatus] = useState("Checking");
   const [match, setMatch] = useState(null);
-  const [recentBalls, setRecentBalls] = useState([]);
+  const [recentBalls, setRecentBalls] = useState([]);\n  const [inningsSummaries, setInningsSummaries] = useState([]);
   const [prediction, setPrediction] = useState(null);
   const [, setConnectionStatus] = useState("Connecting");
 
@@ -162,11 +162,11 @@ function App() {
 
     async function connectLiveMatch() {
       try {
-        const [scoreboardResponse, ballsResponse, predictionResponse] =
+        const [scoreboardResponse, ballsResponse, predictionResponse, summaryResponse] =
           await Promise.all([
             fetch("/api/matches/demo/scoreboard"),
             fetch("/api/matches/demo/balls?limit=10"),
-            fetch("/api/predictions/demo"),
+            fetch("/api/predictions/demo"),\n            fetch("/api/matches/demo/summary"),
           ]);
 
         if (
@@ -180,7 +180,7 @@ function App() {
         const scoreboardData = await scoreboardResponse.json();
         const ballsData = await ballsResponse.json();
 
-        const predictionData = await predictionResponse.json();
+        const predictionData = await predictionResponse.json();\n        const summaryData = await summaryResponse.json();
 
         if (cancelled) return;
 
@@ -188,7 +188,7 @@ function App() {
 
         setMatch(initialMatch);
 
-        setPrediction(predictionData.data);
+        setPrediction(predictionData.data);\n        setInningsSummaries(summaryData.summaries || []);
 
         setRecentBalls([...ballsData.balls].reverse());
 
@@ -230,7 +230,7 @@ function App() {
         try {
           const message = JSON.parse(event.data);
 
-          if (message.type === "prediction") {
+          if (message.type === "innings-summary") {\n            setInningsSummaries((previous) => {\n              const next = previous.filter((item) => !(item.innings === message.data.innings && item.cycleId === message.data.cycleId));\n              return [...next, message.data];\n            });\n            return;\n          }\n\n          if (message.type === "prediction") {
             setPrediction(message.data);
             console.log("LIVE PREDICTION UPDATED:", message.data);
             return;
