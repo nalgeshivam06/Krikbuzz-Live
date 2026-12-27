@@ -3,6 +3,7 @@ import "./App.css";
 import Leaderboard from "./features/leaderboard/Leaderboard";
 import AuthPanel from "./features/auth/AuthPanel";
 import FanPrediction from "./features/fan-predictions/FanPrediction";
+import { apiUrl, websocketUrl } from "./config/api";
 
 function getBallResult(ball) {
   if (ball.wicket?.isWicket) return "W";
@@ -109,7 +110,7 @@ function App() {
   }
 
   useEffect(() => {
-    fetch("/api/health")
+    fetch(apiUrl("/api/health")
       .then((response) => {
         if (!response.ok) throw new Error("API unavailable");
         return response.json();
@@ -126,7 +127,7 @@ function App() {
     let lastSeq = 0;
 
     async function refreshScoreboard() {
-      const response = await fetch("/api/matches/demo/scoreboard");
+      const response = await fetch(apiUrl("/api/matches/demo/scoreboard");
 
       if (!response.ok) {
         throw new Error("Failed to refresh scoreboard");
@@ -143,7 +144,7 @@ function App() {
 
     async function refreshChat() {
       try {
-        const response = await fetch("/api/chat/demo");
+        const response = await fetch(apiUrl("/api/chat/demo");
 
         if (!response.ok) {
           throw new Error("Failed to fetch chat history");
@@ -165,10 +166,10 @@ function App() {
       try {
         const [scoreboardResponse, ballsResponse, predictionResponse, summaryResponse] =
           await Promise.all([
-            fetch("/api/matches/demo/scoreboard"),
-            fetch("/api/matches/demo/balls?limit=10"),
-            fetch("/api/predictions/demo"),
-            fetch("/api/matches/demo/summary"),
+            fetch(apiUrl("/api/matches/demo/scoreboard"),
+            fetch(apiUrl("/api/matches/demo/balls?limit=10"),
+            fetch(apiUrl("/api/predictions/demo"),
+            fetch(apiUrl("/api/matches/demo/summary"),
           ]);
 
         if (
@@ -217,9 +218,7 @@ function App() {
     function connectWebSocket() {
       if (cancelled) return;
 
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-
-      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq}`;
+      const wsUrl = websocketUrl(`/ws?matchId=demo&since=${lastSeq}`);
 
       socket = new WebSocket(wsUrl);
 
@@ -347,7 +346,7 @@ function App() {
     setAiAnswer("");
 
     try {
-      const response = await fetch("/api/matches/demo/ask", {
+      const response = await fetch(apiUrl("/api/matches/demo/ask", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -384,7 +383,7 @@ function App() {
     try {
       setChatError("");
 
-      const response = await fetch("/api/matches/demo/chat", {
+      const response = await fetch(apiUrl("/api/matches/demo/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
