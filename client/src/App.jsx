@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 import Leaderboard from "./features/leaderboard/Leaderboard";
 import AuthPanel from "./features/auth/AuthPanel";
@@ -326,7 +326,7 @@ function App() {
     setAiAnswer("");
 
     try {
-      const response = await fetch("/api/ai/demo/ask", {
+      const response = await fetch("/api/matches/demo/ask", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -355,20 +355,24 @@ function App() {
     const cleanMessage = chatInput.trim();
     const cleanUsername = chatUsername.trim();
 
-    if (!cleanUsername || !cleanMessage) return;
+    if (!cleanMessage) return;
+    if (!currentUser) {
+      setShowAuth(true);
+      setChatError("Sign in to join the live chat.");
+      return;
+    }
 
     try {
       setChatError("");
 
-      const response = await fetch("/api/chat/demo", {
+      const response = await fetch("/api/matches/demo/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("krikbuzz_token")}`,
         },
         body: JSON.stringify({
-          username: cleanUsername,
-          message: cleanMessage,
+          text: cleanMessage,
         }),
       });
 
